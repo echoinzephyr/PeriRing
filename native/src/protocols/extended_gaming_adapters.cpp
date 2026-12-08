@@ -135,7 +135,46 @@ std::vector<RawDevice> read_hyperx_extra(const HidDescriptor& d, const CatalogRu
     }));
 }
 
+std::vector<RawDevice> read_wacom_bt(const HidDescriptor& d, const CatalogRule& rule,
+                                     std::span<const HidDescriptor>, const HidSessionFactory& open, HANDLE stop) {
+    auto session = open(d, true);
+    if (!session) return {};
+    return readings(read_until(*session, stop, 10, 350, [&](Frame r) {
+        return wire::wacom_bt(r, d, rule);
+    }));
+}
+
 } // namespace
+
+namespace wire {
+
+// Wacom Bluetooth Classic HID tablets (Intuos Gen 3 BT / Intuos Pro Gen 2 BT, Linux wacom_wac.c):
+// - Report 0x81 (Intuos Gen 3 BT, e.g. CTL-4100WL / CTL-6100WL): data[45] bit 7 = charging, bits 6:0 = 0..100%.
+// - Report 0x80 (Intuos Pro Gen 2 BT, e.g. PTH-460/660/860): data[284] bit 7 = charging, bits 6:0 = 0..100%.
+Reading wacom_bt(Frame r, const HidDescriptor& d, const CatalogRule& rule) {
+    if (r.size() < 46) return {};
+    uint8_t raw = 0;
+    if (r[0] == 0x81) {
+        raw = r[45];
+    } else if (r[0] == 0x80) {
+        if (r.size() >= 285 && r[284] != 0 && (r[284] & 0x7f) <= 100) raw = r[284];
+        else raw = r[45];
+    } else {
+        return {};
+    }
+    const int level = raw & 0x7f;
+    if (raw == 0 || level > 100) return {};
+    const bool charging = (raw & 0x80) != 0;
+    auto reading = hid_reading(d, rule, "Wacom Bluetooth HID", level, charging);
+    reading.transport = PR_TRANSPORT_BLUETOOTH;
+    return reading;
+}
+
+} // namespace wire
+
+const HidProtocol wacom_bt{"wacom-bt", "Wacom Bluetooth HID", [](const auto& d, const auto&) {
+    return d.vendor == 0x056a && d.usage_page == 0xff0d && d.input_length >= 46;
+}, read_wacom_bt};
 
 const HidProtocol steelseries_peripheral{"steelseries-peripheral", "SteelSeries Peripheral HID", [](const auto& d, const auto& r) {
     if (r.parameter == 3) return d.usage_page == 0xffc1 && d.usage == 1 && d.input_length >= 3;

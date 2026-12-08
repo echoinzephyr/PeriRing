@@ -298,7 +298,11 @@ std::vector<HidDescriptor> enumerate_hid(HANDLE stop) {
         HidD_GetProductString(handle.get(), product, sizeof(product));
         product[std::size(product) - 1] = L'\0';
         auto path = upper(item.path);
-        const auto transport = path.find(L"BTH") != std::wstring::npos ? PR_TRANSPORT_BLUETOOTH : PR_TRANSPORT_USB_24G;
+        const auto transport = (path.find(L"BTH") != std::wstring::npos ||
+                                path.find(L"00001124-0000-1000-8000-00805F9B34FB") != std::wstring::npos ||
+                                path.find(L"00001812-0000-1000-8000-00805F9B34FB") != std::wstring::npos)
+                                   ? PR_TRANSPORT_BLUETOOTH
+                                   : PR_TRANSPORT_USB_24G;
         auto name = narrow(product[0] ? std::wstring_view(product) : std::wstring_view(item.name));
         if (name.empty()) name = "HID peripheral";
         auto id = stable_device_id("hid:" + narrow(path));

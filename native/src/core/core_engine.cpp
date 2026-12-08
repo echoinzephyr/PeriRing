@@ -110,8 +110,28 @@ std::vector<PrDevice> deduplicate(std::vector<PrDevice> readings) {
         auto [it, inserted] = unique.try_emplace(d.id, d);
         if (!inserted && rank(d) > rank(it->second)) it->second = d;
     }
+    const auto lower_name = [](const char* s) {
+        std::string out(s ? s : "");
+        for (char& c : out) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return out;
+    };
+    std::set<std::string, std::less<>> bt_with_battery;
+    for (const auto& [id, d] : unique) {
+        if (d.transport == PR_TRANSPORT_BLUETOOTH &&
+            (valid_level(d.battery) || valid_level(d.gauge) || d.charging)) {
+            auto key = lower_name(d.name);
+            if (!key.empty()) bt_with_battery.insert(std::move(key));
+        }
+    }
     readings.clear();
-    for (const auto& [id, d] : unique) readings.push_back(d);
+    for (const auto& [id, d] : unique) {
+        if (d.transport == PR_TRANSPORT_BLUETOOTH &&
+            !valid_level(d.battery) && !valid_level(d.gauge) && !d.charging &&
+            bt_with_battery.contains(lower_name(d.name))) {
+            continue;
+        }
+        readings.push_back(d);
+    }
     return readings;
 }
 

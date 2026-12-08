@@ -20,7 +20,7 @@ extern const HidProtocol realtek_mouse, mchose_headset, mchose_keyboard;
 extern const HidProtocol compx_mouse, sinowealth_mouse, nordic_mouse, telink_mouse, nzxt_mouse;
 extern const HidProtocol asus_mouse, steelseries_headset, steelseries_peripheral, hyperx_headset, hyperx_extra;
 extern const HidProtocol corsair_slipstream, corsair_headset, keychron_mouse, keychron_keyboard;
-extern const HidProtocol sonix_keyboard, atk_keyboard, razer, razer_headset, logitech, logitech_headset, nearlink, sony_hid;
+extern const HidProtocol sonix_keyboard, atk_keyboard, razer, razer_headset, logitech, logitech_headset, nearlink, sony_hid, wacom_bt;
 
 PrDevice hid_reading(const HidDescriptor& d, const CatalogRule& rule, std::string_view source,
                      int level = -1, bool charging = false, std::string_view name = {});
@@ -58,6 +58,7 @@ Reading sinowealth(Frame r, const HidDescriptor& d, const CatalogRule& rule);
 Reading nordic(Frame r, const HidDescriptor& d, const CatalogRule& rule);
 Reading telink(Frame r, const HidDescriptor& d, const CatalogRule& rule);
 Reading nearlink(Frame r, const HidDescriptor& d, const CatalogRule& rule);
+Reading wacom_bt(Frame r, const HidDescriptor& d, const CatalogRule& rule);
 Reading nzxt(Frame r, const HidDescriptor& d, const CatalogRule& rule);
 Report razer_request(uint8_t transaction, uint8_t command, uint8_t command_class = 7);
 std::optional<int> razer_reply(Frame r, uint8_t command, uint8_t command_class = 7);

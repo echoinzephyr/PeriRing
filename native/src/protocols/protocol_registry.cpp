@@ -10,7 +10,7 @@ std::span<const HidProtocol* const> get_all_hid_protocols() {
     static constexpr const HidProtocol* protocols[]{
         &nearlink, &realtek_mouse, &mchose_keyboard, &mchose_headset, &sinowealth_mouse, &compx_mouse,
         &nordic_mouse, &telink_mouse, &nzxt_mouse, &logitech_headset, &logitech, &razer_headset, &razer,
-        &sony_hid, &steelseries_headset, &steelseries_peripheral, &asus_mouse, &hyperx_headset, &hyperx_extra,
+        &sony_hid, &wacom_bt, &steelseries_headset, &steelseries_peripheral, &asus_mouse, &hyperx_headset, &hyperx_extra,
         &keychron_mouse, &keychron_keyboard, &corsair_headset, &corsair_slipstream, &sonix_keyboard, &atk_keyboard
     };
     return protocols;
@@ -24,6 +24,10 @@ bool known_protocol(std::string_view protocol) {
 
 const CatalogRule* CatalogHidAdapter::rule_for(const HidDescriptor& d) const {
     if (const auto* rule = catalog_.find(d, protocol_.key)) return rule;
+    if (protocol_.key == wacom_bt.key && d.vendor == 0x056a) {
+        static const CatalogRule wacom_default{};
+        return &wacom_default;
+    }
     // HID++ collections advertise their protocol explicitly. Keep discovery of uncataloged
     // Logitech hardware, but use the selected rule for cataloged identities.
     if (protocol_.key != logitech.key || d.vendor != 0x046d) return nullptr;

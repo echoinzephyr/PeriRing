@@ -441,6 +441,25 @@ void brand_frames(Tests& t) {
     r = parse_sony_report(sony, ds);
     t.check(r && r->battery == -1 && r->gauge == 50 && r->charging, "DualSense 10 percent battery tier");
     t.check(!parse_sony_report(Frame(sony).first(8), ds), "DualSense minimal input has no battery");
+
+    auto wacom = descriptor(0x056a, 0x03c6, 0xff0d, 1);
+    wacom.name = "Wacom Intuos PBS";
+    wacom.input_length = 361;
+    const CatalogRule wacom_rule{};
+    Report wacom_frame(361);
+    wacom_frame[0] = 0x81; wacom_frame[45] = 0x1b;
+    r = wire::wacom_bt(wacom_frame, wacom, wacom_rule);
+    t.check(r && r->battery == 27 && !r->charging && r->transport == PR_TRANSPORT_BLUETOOTH, "Wacom Intuos BT Gen 3 report 0x81");
+    wacom_frame[45] = 0xd2;
+    r = wire::wacom_bt(wacom_frame, wacom, wacom_rule);
+    t.check(r && r->battery == 82 && r->charging, "Wacom Intuos BT charging flag");
+    Report wacom_pro(361);
+    wacom_pro[0] = 0x80; wacom_pro[284] = 0x64;
+    r = wire::wacom_bt(wacom_pro, wacom, wacom_rule);
+    t.check(r && r->battery == 100 && !r->charging, "Wacom Intuos Pro 2 BT report 0x80");
+    t.check(!wire::wacom_bt(Frame(wacom_frame).first(20), wacom, wacom_rule), "Wacom rejects short report");
+    wacom_frame[45] = 0x00;
+    t.check(!wire::wacom_bt(wacom_frame, wacom, wacom_rule), "Wacom rejects empty battery byte");
     const auto ds4 = descriptor(0x054c, 0x0ba0, 1, 5);
     sony[30] = 7; sony[31] = 4;
     t.check(!parse_sony_report(sony, ds4), "DualShock receiver rejects absent controller");
