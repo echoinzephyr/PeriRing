@@ -9,8 +9,9 @@ $releaseDirectory = Join-Path $projectRoot 'release'
 New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
 try {
     & (Join-Path $projectRoot 'build.ps1') -PublishDirectory $stage
-    $required = @('PeriRing.exe', 'BatteryDisplay.exe', 'BatteryDisplay.dll', 'BatteryDisplay.deps.json', 'BatteryDisplay.runtimeconfig.json',
-        'resources.pri', 'App.xbf', 'periring.ico', 'periring-64.png', 'README.md', 'SUPPORTED-DEVICES.md', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'CHANGELOG.md')
+    $required = @('PeriRing.exe', 'README.md', 'SUPPORTED-DEVICES.md', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'CHANGELOG.md',
+        'ui\BatteryDisplay.exe', 'ui\BatteryDisplay.dll', 'ui\BatteryDisplay.deps.json', 'ui\BatteryDisplay.runtimeconfig.json',
+        'ui\resources.pri', 'ui\App.xbf', 'ui\periring.ico', 'ui\periring-64.png')
     foreach ($name in $required) {
         if (!(Test-Path -LiteralPath (Join-Path $stage $name))) { throw "发布文件缺失：$name" }
     }
@@ -36,7 +37,7 @@ try {
         $allFiles = Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName
         foreach ($file in $allFiles) {
             $rel = $file.FullName.Substring($stagePrefix.Length).Replace('\', '/')
-            $isAppFile = ($rel -match '^(PeriRing\.exe$|BatteryDisplay\.|resources\.pri$|App\.xbf$|periring\.ico$|periring-64\.png$|LICENSE$|[^/]+\.md$)')
+            $isAppFile = ($rel -match '^(PeriRing\.exe$|LICENSE$|[^/]+\.md$|ui/(BatteryDisplay\.|resources\.pri$|App\.xbf$|periring\.ico$|periring-64\.png$))')
             if ($isAppFile) {
                 [void]$appFileSet.Add($rel)
                 $dest = Join-Path $appStage ($rel.Replace('/', '\'))

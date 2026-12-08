@@ -19,6 +19,7 @@ internal sealed class TrayMenuWindow : Window
         Content = root;
         hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         NativeWindow.HideFromSwitchers(AppWindow, hwnd);
+        NativeWindow.MakeInvisibleOverlay(hwnd);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.SetBorderAndTitleBar(false, false);

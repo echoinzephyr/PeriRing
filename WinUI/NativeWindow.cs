@@ -127,6 +127,13 @@ internal static class NativeWindow
         var style = GetWindowLongPtrW(hwnd, -20).ToInt64();
         SetWindowLongPtrW(hwnd, -20, new IntPtr(style | 0x08000000 | 0x80));
     }
+    public static void MakeInvisibleOverlay(IntPtr hwnd)
+    {
+        var style = GetWindowLongPtrW(hwnd, -20).ToInt64();
+        SetWindowLongPtrW(hwnd, -20, new IntPtr(style | 0x00080000 | 0x80)); // WS_EX_LAYERED | WS_EX_TOOLWINDOW
+        SetLayeredWindowAttributes(hwnd, 0, 0, 0x02); // LWA_ALPHA = 0 (fully transparent anchor)
+    }
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
     public static void Position(AppWindow window, IntPtr hwnd, double width, double height, (int X, int Y)? anchorOverride = null)

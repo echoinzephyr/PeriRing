@@ -521,6 +521,8 @@ LRESULT CALLBACK TrayHost::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (evt == WM_LBUTTONUP) {
                 self->HideHover();
                 self->CancelIdleReclaim();
+                SetForegroundWindow(hwnd);
+                AllowSetForegroundWindow(ASFW_ANY);
                 POINT pt{};
                 GetCursorPos(&pt);
                 if (self->ipc_) {

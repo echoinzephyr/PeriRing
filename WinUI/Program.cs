@@ -42,7 +42,24 @@ internal static class Program
             }
             if (args.Contains("--self-test")) { CoreSelfTest.Run(); return; }
             bool ipcMode = Array.IndexOf(args, "--ipc-pipe") >= 0;
-            bool isolated = ipcMode || args.Contains("--ui-self-test") || args.Contains("--ui-preview") || args.Contains("--capture-ui") || args.Contains("--minimal-ui");
+            bool standalone = args.Contains("--standalone");
+            bool devToolMode = args.Contains("--ui-self-test") || args.Contains("--ui-preview") || args.Contains("--capture-ui") || args.Contains("--minimal-ui");
+            if (!ipcMode && !standalone && !devToolMode)
+            {
+                string? daemonExe = FindResidentDaemon();
+                if (daemonExe is not null)
+                {
+                    MigrateLegacyAutoStart(daemonExe);
+                    string daemonArgs = args.Contains("--show") ? "--show" : "";
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(daemonExe, daemonArgs)
+                    {
+                        WorkingDirectory = Path.GetDirectoryName(daemonExe)!,
+                        UseShellExecute = false
+                    });
+                    return;
+                }
+            }
+            bool isolated = ipcMode || devToolMode;
             bool first = true;
             using var mutex = isolated ? null : new Mutex(true, "Local\\BatteryDisplay.Tray", out first);
             if (!first)
@@ -69,6 +86,34 @@ internal static class Program
             if (!headless) NativeWindow.Error(AppBrand.Name + "启动失败", ex.Message);
             Environment.ExitCode = 1;
         }
+    }
+
+    private static string? FindResidentDaemon()
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string direct = Path.Combine(baseDir, "PeriRing.exe");
+        if (File.Exists(direct)) return direct;
+        string? parent = Directory.GetParent(baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))?.FullName;
+        if (parent is not null)
+        {
+            string up = Path.Combine(parent, "PeriRing.exe");
+            if (File.Exists(up)) return up;
+        }
+        return null;
+    }
+
+    private static void MigrateLegacyAutoStart(string daemonExe)
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
+            if (key?.GetValue("BatteryDisplay") is string)
+            {
+                key.DeleteValue("BatteryDisplay", false);
+                key.SetValue("PeriRing", $"\"{daemonExe}\"");
+            }
+        }
+        catch { }
     }
 }
 

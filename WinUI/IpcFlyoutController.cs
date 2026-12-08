@@ -731,7 +731,8 @@ internal sealed class IpcFlyoutController : IFlyoutController, IDisposable
         quitting = true;
         Dispose();
         try { Application.Current.Exit(); }
-        catch { Environment.Exit(0); }
+        catch { }
+        _ = Task.Delay(250).ContinueWith(_ => Environment.Exit(0));
     }
 
     public void Dispose()

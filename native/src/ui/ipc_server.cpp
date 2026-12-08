@@ -833,6 +833,7 @@ bool IpcServer::SpawnUiProcess(const std::string& page, const std::string& devic
                         nullptr, work_dir.c_str(), &si, &pi)) {
         return false;
     }
+    AllowSetForegroundWindow(pi.dwProcessId);
     CloseHandle(pi.hThread);
     {
         std::lock_guard lock(proc_mutex_);
