@@ -4,8 +4,14 @@ using Forms = System.Windows.Forms;
 
 namespace BatteryDisplay;
 
-internal sealed class TrayController : IDisposable
+internal sealed class TrayController : IFlyoutController, IDisposable
 {
+    public bool IsIpcMode => false;
+    public string AppVersion => UpdateService.CurrentLabel;
+    public CatalogStatsInfo? CatalogStats => null;
+    public int UpdateProgressPercent => 0;
+    public bool IsAutoStartEnabled => StartupEnabled();
+    public (int X, int Y)? AnchorOverride => null;
     public Preferences Preferences { get; } = Preferences.Load();
     public List<Peripheral> Devices { get; private set; } = [];
     public List<ProviderState> Providers { get; private set; } = [];
@@ -38,6 +44,7 @@ internal sealed class TrayController : IDisposable
     private readonly FlyoutWindow window;
     private readonly TrayMenuWindow menuWindow;
     private readonly HoverWindow hoverWindow;
+    internal HoverWindow HoverWindow => hoverWindow;
     private readonly DispatcherQueueTimer hoverDelay;
     private readonly DispatcherQueueTimer hoverTracking;
     private (int X, int Y) hoverOrigin;
@@ -382,10 +389,20 @@ internal sealed class TrayController : IDisposable
         return true;
     }
 
+    public void SetFullChargeAlerts(bool enabled) { Preferences.FullChargeAlerts = enabled; Save(); }
+    public void SetFullscreenDnd(bool enabled) { Preferences.FullscreenDnd = enabled; Save(); }
+    public void SetLanguage(string language) { Preferences.Language = language; Save(); }
+    public void SetDevicePinned(string id, bool pinned) => ToggleDevice(id, pinned);
+    public bool SetDeviceIcon(string id, string iconCode) => false;
+    public bool SetDeviceThreshold(string id, int threshold) => false;
+    public void OnFlyoutHidden() { }
+    public List<LinkCandidateInfo> LinkCandidatesFor(string canonicalId) =>
+        LinkableDevicesFor(canonicalId).Select(c => new LinkCandidateInfo(c.Id, c.Label, false, false)).ToList();
+
     public string TestBatteryNotification()
     {
         if (preview) return "预览模式不发送系统通知。";
-        return notifications.Send("环电 · 通知测试", "这是一条测试通知，不代表任何设备的实际电量。", "test").Error
+        return notifications.Send("环电 通知测试", "这是一条测试通知，不代表任何设备的实际电量。", "test").Error
             ?? "Windows 已接收测试通知。若没看到横幅，请查看通知中心。";
     }
     public void ToggleDevice(string id, bool visible)

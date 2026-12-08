@@ -2,8 +2,13 @@ bin/
 obj/
 dist/
 dist-winui/
+dist-dual/
 .dotnet/
-data/
+/data/
+native/build/
+native/build-*/
+native/.stage-*/
+native/release/
 *.user
 release/
 winui-desktop.png

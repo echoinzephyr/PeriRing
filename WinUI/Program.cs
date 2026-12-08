@@ -41,7 +41,8 @@ internal static class Program
                 return;
             }
             if (args.Contains("--self-test")) { CoreSelfTest.Run(); return; }
-            bool isolated = args.Contains("--ui-self-test") || args.Contains("--ui-preview") || args.Contains("--capture-ui") || args.Contains("--minimal-ui");
+            bool ipcMode = Array.IndexOf(args, "--ipc-pipe") >= 0;
+            bool isolated = ipcMode || args.Contains("--ui-self-test") || args.Contains("--ui-preview") || args.Contains("--capture-ui") || args.Contains("--minimal-ui");
             bool first = true;
             using var mutex = isolated ? null : new Mutex(true, "Local\\BatteryDisplay.Tray", out first);
             if (!first)
@@ -75,6 +76,7 @@ public sealed partial class BatteryApplication : Application
 {
     private readonly string[] args;
     private TrayController? controller;
+    private IpcFlyoutController? ipcController;
     private Window? diagnosticWindow;
     public BatteryApplication(string[] args)
     {
@@ -88,13 +90,44 @@ public sealed partial class BatteryApplication : Application
         InitializeComponent();
         DebugService.Log("startup", "resources-ready");
     }
+
+    private string? GetArgValue(string flag)
+    {
+        int i = Array.IndexOf(args, flag);
+        return (i >= 0 && i + 1 < args.Length) ? args[i + 1] : null;
+    }
+
+    private static (int X, int Y)? ParseAnchor(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var parts = raw.Split(',');
+        return parts.Length == 2 && int.TryParse(parts[0], out int x) && int.TryParse(parts[1], out int y) ? (x, y) : null;
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs e)
     {
         try
         {
+            if (GetArgValue("--ipc-pipe") is { Length: > 0 } pipeName)
+            {
+                string token = GetArgValue("--ipc-token") ?? "";
+                string page = GetArgValue("--page") ?? "devices";
+                string? deviceId = GetArgValue("--device");
+                var anchor = ParseAnchor(GetArgValue("--anchor"));
+                int idleExit = int.TryParse(GetArgValue("--idle-exit-seconds"), out int sec) ? Math.Max(0, sec) : 0;
+                ipcController = new IpcFlyoutController(pipeName, token, anchor, idleExit);
+                if (!ipcController.ConnectAndStart(page, deviceId))
+                {
+                    ipcController.Dispose();
+                    ipcController = null;
+                    Environment.ExitCode = 1;
+                    Exit();
+                }
+                return;
+            }
             if (args.Contains("--minimal-ui"))
             {
-                diagnosticWindow = new Window { Title = AppBrand.Name + " · UI 检查", Content = new TextBlock { Text = "WinUI 3", FontSize = 32 } };
+                diagnosticWindow = new Window { Title = AppBrand.Name + " UI 检查", Content = new TextBlock { Text = "WinUI 3", FontSize = 32 } };
                 diagnosticWindow.Activate();
                 DebugService.Log("startup", "minimal-ui-ready");
                 return;

@@ -62,6 +62,12 @@ internal sealed partial class FlyoutWindow
         if (Peripheral.SupportsAlias(id))
         {
             body.Children.Add(Card(BuildAliasEditor(id)));
+            if (controller.IsIpcMode)
+            {
+                var currentDev = controller.PresentedDevices.Find(d => d.Id == id);
+                if (currentDev is not null)
+                    body.Children.Add(BuildDeviceOptionsCard(currentDev));
+            }
             deviceDetailLinks = new StackPanel { Spacing = 8 };
             body.Children.Add(deviceDetailLinks);
         }
@@ -152,17 +158,20 @@ internal sealed partial class FlyoutWindow
         deviceDetailName.Tag = original;
         deviceDetailName.Text = current?.DisplayName ?? controller.Preferences.DeviceAliases.GetValueOrDefault(id) ?? original;
         string transport = current?.Transport ?? history?.Transport ?? "";
-        string state = current is null ? "当前未连接" : $"{current.Level} · {current.State}";
+        string state = current is null ? "当前未连接" : $"{current.Level} / {current.State}";
         var samples = controller.MergedSamplesFor(id).ToArray();
         var latest = samples.LastOrDefault();
         var readTime = current?.BatteryUpdatedAt ?? latest?.Time;
         string reading = readTime is DateTimeOffset time ? $"\n{(current?.BatteryUpdatedAt is null ? "最后记录" : "最后读数")} {time.ToLocalTime():MM-dd HH:mm:ss}" : "";
-        var linkedSecondaries = controller.Preferences.LinkedIdsFor(id).Where(linkedId => linkedId != id).ToArray();
+        var ipcLinks = controller.IsIpcMode ? controller.LinkCandidatesFor(id) : null;
+        string[] linkedSecondaries = controller.IsIpcMode
+            ? ipcLinks!.Where(c => c.IsLinked).Select(c => c.Id).ToArray()
+            : controller.Preferences.LinkedIdsFor(id).Where(linkedId => linkedId != id).ToArray();
         string linkedNote = linkedSecondaries.Length > 0 ? $"\n已关联 {linkedSecondaries.Length} 个同设备连接" : "";
-        deviceDetailStatus.Text = $"原始名称 · {original}\n{(transport.Length > 0 ? transport + " · " : "")}{state}{reading}{linkedNote}";
+        deviceDetailStatus.Text = $"原始名称：{original}\n{(transport.Length > 0 ? transport + " / " : "")}{state}{reading}{linkedNote}";
 
         bool preferVendor = controller.Preferences.PreferVendorDisplay;
-        int threshold = controller.Preferences.LowBatteryThreshold;
+        int threshold = current is { CustomLowThreshold: >= 10 and <= 50 } ? current.CustomLowThreshold : controller.Preferences.LowBatteryThreshold;
         var revision = (samples.Length, samples.FirstOrDefault(), latest, preferVendor, historyWindow, threshold, linkedSecondaries.Length);
         if (renderedHistory == revision) return;
         renderedHistory = revision;
@@ -201,7 +210,7 @@ internal sealed partial class FlyoutWindow
             itemRow.Children.Add(new TextBlock { Text = $"{sample.Time.ToLocalTime():MM-dd HH:mm}", FontSize = 12, Opacity = .72, VerticalAlignment = VerticalAlignment.Center });
             var valueText = new TextBlock
             {
-                Text = $"{level}% · {(sample.Charging ? "充电中" : "未充电")}",
+                Text = $"{level}% / {(sample.Charging ? "充电中" : "未充电")}",
                 FontSize = 12,
                 FontWeight = FontWeights.Medium,
                 VerticalAlignment = VerticalAlignment.Center
@@ -215,10 +224,60 @@ internal sealed partial class FlyoutWindow
         deviceDetailHistory.Children.Add(Card(recent));
     }
 
+    private Border BuildDeviceOptionsCard(Peripheral d)
+    {
+        var iconSpecs = new (string Code, string Label)[]
+        {
+            ("auto", "自动"), ("mouse", "鼠标"), ("keyboard", "键盘"), ("headset", "头戴耳机"),
+            ("earbuds", "入耳耳机"), ("controller", "手柄"), ("stylus", "触控笔"), ("speaker", "音箱")
+        };
+        var iconPicker = new ComboBox
+        {
+            Width = 108,
+            MinWidth = 0,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            ItemsSource = iconSpecs.Select(x => x.Label).ToArray(),
+            SelectedIndex = Math.Max(0, Array.FindIndex(iconSpecs, x => x.Code == d.CustomIcon))
+        };
+        AutomationProperties.SetName(iconPicker, "自定义设备图标");
+        iconPicker.SelectionChanged += (_, _) =>
+        {
+            if (updating || iconPicker.SelectedIndex < 0) return;
+            controller.SetDeviceIcon(d.Id, iconSpecs[iconPicker.SelectedIndex].Code);
+        };
+
+        var thresholds = new[] { 0, 10, 15, 20, 25, 30, 35, 40, 45, 50 };
+        var thresholdPicker = new ComboBox
+        {
+            Width = 108,
+            MinWidth = 0,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            ItemsSource = thresholds.Select(v => v == 0 ? "跟随全局" : $"{v}%").ToArray(),
+            SelectedIndex = Math.Max(0, Array.IndexOf(thresholds, d.CustomLowThreshold))
+        };
+        AutomationProperties.SetName(thresholdPicker, "单设备低电量阈值");
+        thresholdPicker.SelectionChanged += (_, _) =>
+        {
+            if (updating || thresholdPicker.SelectedIndex < 0) return;
+            controller.SetDeviceThreshold(d.Id, thresholds[thresholdPicker.SelectedIndex]);
+        };
+
+        return SettingsGroup(
+            ToggleSetting("\uE718", "独立固定到任务栏", "在任务栏单独显示数字百分比图标", d.PinnedToTaskbar,
+                value => controller.SetDevicePinned(d.Id, value)),
+            ToggleSetting("\uEA3A", "在聚合圆环中显示", "纳入主托盘圆环统计", !controller.Preferences.HiddenDevices.Contains(d.Id),
+                value => controller.ToggleDevice(d.Id, value)),
+            SettingsRow("\uE771", "设备图标", "手动覆盖自动识别的图标类别", iconPicker),
+            SettingsRow("\uEBA7", "独立低电量阈值", "为此设备设置专属提醒门槛", thresholdPicker));
+    }
+
     private void RebuildDeviceLinkSection(string canonicalId, string[] linkedSecondaries)
     {
         if (deviceDetailLinks is null) return;
         deviceDetailLinks.Children.Clear();
+        var ipcAll = controller.IsIpcMode ? controller.LinkCandidatesFor(canonicalId) : null;
         var candidates = controller.LinkableDevicesFor(canonicalId);
         if (linkedSecondaries.Length == 0 && candidates.Count == 0) return;
 
@@ -237,9 +296,10 @@ internal sealed partial class FlyoutWindow
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            string label = ipcAll?.FirstOrDefault(c => c.Id == secondaryId)?.Label ?? controller.DescribeDeviceId(secondaryId);
             row.Children.Add(new TextBlock
             {
-                Text = controller.DescribeDeviceId(secondaryId),
+                Text = label,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -394,7 +454,7 @@ internal sealed partial class FlyoutWindow
 
         var hoverReadout = new TextBlock
         {
-            Text = $"低电量线 {lowThreshold}% · 悬停曲线查看详细读数",
+            Text = $"低电量线 {lowThreshold}% / 悬停曲线查看详细读数",
             FontSize = 11,
             Opacity = .62,
             TextTrimming = TextTrimming.CharacterEllipsis
@@ -532,7 +592,7 @@ internal sealed partial class FlyoutWindow
             Canvas.SetLeft(hoverDot, nearest.X - 4);
             Canvas.SetTop(hoverDot, nearest.Y - 4);
             hoverDot.Visibility = Visibility.Visible;
-            hoverReadout.Text = $"{nearest.Sample.Time.ToLocalTime():MM-dd HH:mm} · {level}% · {(nearest.Sample.Charging ? "充电中" : "未充电")}";
+            hoverReadout.Text = $"{nearest.Sample.Time.ToLocalTime():MM-dd HH:mm}  {level}%  {(nearest.Sample.Charging ? "充电中" : "未充电")}";
             hoverReadout.Opacity = .9;
         };
 
@@ -540,7 +600,7 @@ internal sealed partial class FlyoutWindow
         {
             if (hoverLine is not null) hoverLine.Visibility = Visibility.Collapsed;
             if (hoverDot is not null) hoverDot.Visibility = Visibility.Collapsed;
-            hoverReadout.Text = $"低电量线 {lowThreshold}% · 悬停曲线查看详细读数";
+            hoverReadout.Text = $"低电量线 {lowThreshold}% / 悬停曲线查看详细读数";
             hoverReadout.Opacity = .62;
         };
 

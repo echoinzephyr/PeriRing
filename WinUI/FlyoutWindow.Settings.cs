@@ -132,17 +132,39 @@ internal sealed partial class FlyoutWindow
 
         body.Children.Add(SectionLabel("常规"));
         string alertState = controller.Preferences.LowBatteryAlerts ? "已开启" : "已关闭";
-        body.Children.Add(SettingsGroup(
+        var langBox = new ComboBox
+        {
+            Width = 104,
+            MinWidth = 0,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            ItemsSource = new[] { "跟随系统", "简体中文", "English" },
+            SelectedIndex = controller.Preferences.Language switch { "zh-CN" => 1, "en-US" => 2, _ => 0 }
+        };
+        AutomationProperties.SetName(langBox, "托盘菜单语言");
+        langBox.SelectionChanged += (_, _) =>
+        {
+            if (updating || langBox.SelectedIndex < 0) return;
+            string code = langBox.SelectedIndex switch { 1 => "zh-CN", 2 => "en-US", _ => "auto" };
+            controller.SetLanguage(code);
+        };
+        var generalRows = new List<UIElement>
+        {
             SettingsRow("\uE790", "外观", "浮层与菜单配色", themeSwitcher),
-            SettingsLink("\uE7E7", "低电量提醒", "过低时发送系统通知", ShowBatteryAlerts, $"{alertState} · 阈值 {controller.Preferences.LowBatteryThreshold}%"),
-            ToggleSetting("\uE7E8", "开机启动", "登录后驻留系统托盘", TrayController.StartupEnabled(), controller.SetStartup),
-            SettingsRow("\uE72C", "后台刷新", "自动轮询电量间隔", interval)));
+            SettingsLink("\uE7E7", "低电量与免打扰", "电量提醒、充满电提醒与全屏免打扰", ShowBatteryAlerts, $"{alertState} / 阈值 {controller.Preferences.LowBatteryThreshold}%"),
+            ToggleSetting("\uE7E8", "开机启动", "登录后驻留系统托盘", controller.IsAutoStartEnabled, controller.SetStartup),
+            SettingsRow("\uE72C", "后台刷新", "自动轮询电量间隔", interval)
+        };
+        if (controller.IsIpcMode)
+            generalRows.Add(SettingsRow("\uE775", "托盘语言", "托盘菜单与悬停卡片语言", langBox));
+        body.Children.Add(SettingsGroup([.. generalRows]));
 
         body.Children.Add(SectionLabel("支持与诊断"));
+        string? brandSummary = controller.CatalogStats is { BrandCount: > 0 } cs ? $"{cs.BrandCount}+ 品牌" : null;
         body.Children.Add(SettingsGroup(
-            SettingsLink("\uE946", "支持设备", "已接入品牌与读取渠道", ShowSupport),
+            SettingsLink("\uE946", "支持设备", "已接入品牌与读取渠道", ShowSupport, brandSummary),
             SettingsLink("\uEBE8", "诊断与日志", "Debug 日志与诊断包", ShowDiagnostics, controller.Preferences.DebugMode ? "Debug 已开" : null),
-            SettingsLink("\uE895", "检查更新", "新版本与自动更新", controller.CheckForUpdates, $"v{UpdateService.CurrentLabel}")));
+            SettingsLink("\uE895", "检查更新", "新版本与自动更新", controller.CheckForUpdates, $"v{controller.AppVersion}")));
     }
 
     private Border BuildThemeSwitcher()
@@ -326,10 +348,20 @@ internal sealed partial class FlyoutWindow
         var statusCard = Card(notificationStatus);
         statusCard.Visibility = Visibility.Collapsed;
         body.Children.Add(SectionLabel("提醒规则", first: true));
-        body.Children.Add(SettingsGroup(
-            ToggleSetting("\uE7E7", "启用提醒", "使用 Windows 应用通知推送低电量警告", controller.Preferences.LowBatteryAlerts,
+        var alertRows = new List<UIElement>
+        {
+            ToggleSetting("\uE7E7", "启用低电量提醒", "使用 Windows 通知推送低电量警告", controller.Preferences.LowBatteryAlerts,
                 controller.SetLowBatteryAlerts),
-            SettingsRow("\uEBA7", "低电量阈值", "托盘图标与浮层同步采用此阈值", threshold)));
+            SettingsRow("\uEBA7", "低电量阈值", "托盘图标与浮层同步采用此阈值", threshold)
+        };
+        if (controller.IsIpcMode)
+        {
+            alertRows.Add(ToggleSetting("\uE83E", "充满电提醒 (100%)", "设备充至满电时发送一次提醒", controller.Preferences.FullChargeAlerts,
+                controller.SetFullChargeAlerts));
+            alertRows.Add(ToggleSetting("\uE7FC", "全屏游戏免打扰", "全屏游戏时暂停轮询与弹窗通知", controller.Preferences.FullscreenDnd,
+                controller.SetFullscreenDnd));
+        }
+        body.Children.Add(SettingsGroup([.. alertRows]));
         body.Children.Add(SectionLabel("通知检查"));
         body.Children.Add(SettingsGroup(
             SettingsLink("\uE91C", "测试通知", "立即发送一条模拟通知以验证系统权限", () =>
@@ -362,7 +394,7 @@ internal sealed partial class FlyoutWindow
             row.Children.Add(new FontIcon { Glyph = "\uE700", FontSize = 13, Opacity = .45, VerticalAlignment = VerticalAlignment.Center });
             var name = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             name.Children.Add(DeviceDetailLink(d.Id, d.DisplayName, 13));
-            name.Children.Add(new TextBlock { Text = $"{d.Level} · {(d.IsCached ? "上次读数" : d.Connected ? d.Transport : "当前未连接")}", FontSize = 11, Opacity = .62 });
+            name.Children.Add(new TextBlock { Text = $"{d.Level} / {(d.IsCached ? "上次读数" : d.Connected ? d.Transport : "当前未连接")}", FontSize = 11, Opacity = .62 });
             Grid.SetColumn(name, 1); row.Children.Add(name);
             var enabled = new ToggleSwitch { IsOn = !controller.Preferences.HiddenDevices.Contains(d.Id), OnContent = "", OffContent = "", MinWidth = 0, Width = 45, VerticalAlignment = VerticalAlignment.Center };
             enabled.Toggled += (_, _) => { if (!updating) controller.ToggleDevice(d.Id, enabled.IsOn); };

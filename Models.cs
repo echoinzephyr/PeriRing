@@ -4,7 +4,9 @@ namespace BatteryDisplay;
 
 internal sealed record Peripheral(string Id, string Name, bool Connected, int? Battery, string Source, string Transport = "蓝牙", bool Charging = false,
     int? Gauge = null, string? LevelDescription = null, string? Note = null, int? VendorDisplay = null, bool UseVendorDisplay = false,
-    string? ConnectionId = null, bool ReceiverPresent = false, bool IsCached = false, DateTimeOffset? BatteryUpdatedAt = null, string? Alias = null)
+    string? ConnectionId = null, bool ReceiverPresent = false, bool IsCached = false, DateTimeOffset? BatteryUpdatedAt = null, string? Alias = null,
+    int? SecondaryBattery = null, int? CaseBattery = null, bool PinnedToTaskbar = false, string AutoIcon = "auto", string CustomIcon = "auto",
+    int CustomLowThreshold = 0, bool SupportsAliasOverride = true)
 {
     public string DisplayName => Alias ?? (Name.StartsWith("迈从 · ", StringComparison.Ordinal) ? Name[5..] : Name);
     public static bool SupportsAlias(string id) => !id.StartsWith("xinput:", StringComparison.Ordinal);
@@ -12,9 +14,9 @@ internal sealed record Peripheral(string Id, string Name, bool Connected, int? B
     public bool CanShow => IsPresent && (Battery.HasValue || Gauge.HasValue || Charging);
     public int? DisplayBattery => UseVendorDisplay ? VendorDisplay ?? Battery : Battery;
     public int? GaugeValue => DisplayBattery ?? Gauge;
-    public string State => IsCached ? "设备休眠或暂未响应 · 显示上次电量" + (BatteryUpdatedAt is DateTimeOffset time ? $"（{time:MM-dd HH:mm}）" : "")
-        : Note ?? (!Connected ? Battery.HasValue ? "已断开 · 电量为上次上报" : "已断开 · 暂无电量数据"
-        : Battery.HasValue ? Charging ? "正在充电" : "已连接" : "已连接 · 未上报电量");
+    public string State => IsCached ? "休眠中 / 显示上次电量" + (BatteryUpdatedAt is DateTimeOffset time ? $"（{time:MM-dd HH:mm}）" : "")
+        : Note ?? (!Connected ? Battery.HasValue ? "已断开 / 上次读数" : "已断开 / 暂无数据"
+        : Battery.HasValue ? Charging ? "正在充电" : "已连接" : "已连接 / 未上报电量");
     public string Level => LevelDescription ?? (DisplayBattery.HasValue ? $"{DisplayBattery}%" : "—");
     public string TooltipLevel => Level + (IsCached ? "（上次）" : "");
 }
@@ -28,6 +30,9 @@ internal sealed class Preferences
     public HashSet<string> HiddenDevices { get; set; } = [];
     public bool LowBatteryAlerts { get; set; } = true;
     public int LowBatteryThreshold { get; set; } = DefaultLowBatteryThreshold;
+    public bool FullChargeAlerts { get; set; }
+    public bool FullscreenDnd { get; set; } = true;
+    public string Language { get; set; } = "auto";
     public Dictionary<string, string> DeviceAliases { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> DeviceLinks { get; set; } = new(StringComparer.Ordinal);
     public bool RingIcons { get; set; } = true;

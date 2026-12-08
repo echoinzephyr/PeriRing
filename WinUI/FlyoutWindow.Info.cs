@@ -14,7 +14,7 @@ internal sealed partial class FlyoutWindow
         hero.Children.Add(BuildBrandMark());
         var brandInfo = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         brandInfo.Children.Add(new TextBlock { Text = AppBrand.DisplayName, FontSize = 16, FontWeight = FontWeights.SemiBold });
-        brandInfo.Children.Add(new TextBlock { Text = $"当前版本 v{UpdateService.CurrentLabel}", FontSize = 12, Opacity = .68 });
+        brandInfo.Children.Add(new TextBlock { Text = $"当前版本 v{controller.AppVersion}", FontSize = 12, Opacity = .68 });
         Grid.SetColumn(brandInfo, 1);
         hero.Children.Add(brandInfo);
         body.Children.Add(Card(hero));
@@ -25,6 +25,7 @@ internal sealed partial class FlyoutWindow
         bool busy = controller.CheckingUpdates || controller.InstallingUpdate;
         if (busy)
         {
+            var busyStack = new StackPanel { Spacing = 8 };
             var statusGrid = new Grid { ColumnSpacing = 10 };
             statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             statusGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -37,7 +38,12 @@ internal sealed partial class FlyoutWindow
             cancel.Click += (_, _) => controller.CancelUpdate();
             Grid.SetColumn(cancel, 2);
             statusGrid.Children.Add(cancel);
-            body.Children.Add(Card(statusGrid));
+            busyStack.Children.Add(statusGrid);
+            if (controller.InstallingUpdate && controller.UpdateProgressPercent > 0)
+            {
+                busyStack.Children.Add(new ProgressBar { Minimum = 0, Maximum = 100, Value = controller.UpdateProgressPercent });
+            }
+            body.Children.Add(Card(busyStack));
         }
         else if (result is not null)
         {
@@ -74,12 +80,33 @@ internal sealed partial class FlyoutWindow
 
     private void BuildSupport()
     {
+        if (controller.IsIpcMode)
+        {
+            if (controller.CatalogStats is { } stats)
+            {
+                body.Children.Add(new InfoBar
+                {
+                    IsOpen = true,
+                    IsClosable = false,
+                    Severity = InfoBarSeverity.Informational,
+                    Message = $"已内置 {stats.BrandCount}+ 品牌 / {stats.DeviceEntryCount} 条规则 / {stats.OemPlatformCount} 大公模平台（支持 custom-devices.json 零编译扩展）。"
+                });
+            }
+            foreach (var state in controller.Providers)
+            {
+                string detail = !string.IsNullOrWhiteSpace(state.Warning)
+                    ? state.Warning
+                    : $"{state.Verification} / 识别到 {state.DeviceCount} 个设备";
+                body.Children.Add(SupportCard(state.Name, state.Coverage, detail));
+            }
+            return;
+        }
         if (DebugService.Enabled)
         {
             var unknown = DebugService.Inventory.Where(d => d.Adapters.Length == 0).ToArray();
-            body.Children.Add(SectionLabel($"待适配接口 · {unknown.Length}"));
+            body.Children.Add(SectionLabel($"待适配接口 ({unknown.Length})"));
             foreach (var d in unknown)
-                body.Children.Add(SupportCard(d.Name, $"VID {d.Vendor} · PID {d.Product} · Usage {d.UsagePage:X4}/{d.Usage:X4}",
+                body.Children.Add(SupportCard(d.Name, $"VID {d.Vendor} / PID {d.Product} / Usage {d.UsagePage:X4}/{d.Usage:X4}",
                     "未匹配私有协议；可导出诊断包用于适配分析"));
         }
         body.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
@@ -97,7 +124,7 @@ internal sealed partial class FlyoutWindow
                 MchoseHeadsetAdapter => "V9 Turbo+ 2.4G 电量已由用户实测",
                 SonixKeyboardAdapter => "VK75 2.4G 电量已由用户实测；其他型号待验证",
                 AtkNordicAdapter => "373B:1216 接收器 2.4G 电量已由用户实测",
-                _ => "已接入 · 硬件待实测"
+                _ => "已接入 / 硬件待实测"
             }));
     }
 }

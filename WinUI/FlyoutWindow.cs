@@ -13,7 +13,7 @@ namespace BatteryDisplay;
 
 internal sealed partial class FlyoutWindow : Window
 {
-    private readonly TrayController controller;
+    private readonly IFlyoutController controller;
     private readonly Grid root = new();
     private readonly StackPanel header = new() { Spacing = 12 };
     private readonly StackPanel body = new() { Spacing = 8 };
@@ -75,7 +75,7 @@ internal sealed partial class FlyoutWindow : Window
     private Color CardColor => Dark ? Color.FromArgb(185, 47, 47, 47) : Color.FromArgb(205, 255, 255, 255);
     private Brush Accent => accentBrush;
 
-    public FlyoutWindow(TrayController controller)
+    public FlyoutWindow(IFlyoutController controller)
     {
         this.controller = controller;
         Title = AppBrand.DisplayName;
@@ -139,7 +139,7 @@ internal sealed partial class FlyoutWindow : Window
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         NativeWindow.Configure(hwnd);
         NativeWindow.SetMinimumSize(hwnd, 340, 240);
-        NativeWindow.SetDeviceChangeHandler(hwnd, controller.NotifyDeviceChanged);
+        if (!controller.IsIpcMode) NativeWindow.SetDeviceChangeHandler(hwnd, controller.NotifyDeviceChanged);
         AppWindow.Closing += (_, e) => { if (!AllowClose) { e.Cancel = true; HideFlyout(); } };
         deactivateTimer = DispatcherQueue.CreateTimer();
         deactivateTimer.Interval = TimeSpan.FromMilliseconds(140);
@@ -150,7 +150,11 @@ internal sealed partial class FlyoutWindow : Window
         resizeSaveTimer.IsRepeating = false;
         resizeSaveTimer.Tick += (_, _) =>
         {
-            try { controller.Preferences.Save(); }
+            try
+            {
+                if (controller.IsIpcMode) controller.Save();
+                else controller.Preferences.Save();
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         };
@@ -239,8 +243,9 @@ internal sealed partial class FlyoutWindow : Window
         NativeWindow.Show(hwnd);
         visible = true;
         if (opening) windowMotion = Fade(true, 210, null, root);
-        if (opening) controller.Refresh();
+        if (opening && !controller.IsIpcMode) controller.Refresh();
     }
+    public void HideFlyoutNow() => HideFlyout();
     private void HideFlyout()
     {
         if (!visible) return;
@@ -253,6 +258,7 @@ internal sealed partial class FlyoutWindow : Window
             if (revision != motionRevision || visible || AllowClose) return;
             AppWindow.Hide();
             windowMotion?.Stop();
+            controller.OnFlyoutHidden();
         }, root);
     }
     private void Navigate(string destination)
@@ -267,8 +273,10 @@ internal sealed partial class FlyoutWindow : Window
     }
     public void ShowSettings() => Navigate("settings");
     private void ShowBatteryAlerts() => Navigate("battery-alerts");
+    public void ShowDiagnosticsPage() => Navigate("diagnostics");
     private void ShowDiagnostics() => Navigate("diagnostics");
     public void ShowDevices() { navigation.Clear(); page = "devices"; UpdateView(); }
+    public void ShowDeviceDetail(string id) => Navigate(DevicePagePrefix + id);
     public void ShowSupport() => Navigate("support");
     public void ShowDeviceManagement() => Navigate("manage");
     public void ShowUpdates() => Navigate("updates");
@@ -278,7 +286,7 @@ internal sealed partial class FlyoutWindow : Window
         positioning = true;
         try
         {
-            NativeWindow.Position(AppWindow, hwnd, width, height);
+            NativeWindow.Position(AppWindow, hwnd, width, height, controller.AnchorOverride);
             plannedSize = AppWindow.Size;
         }
         finally { positioning = false; }
@@ -385,8 +393,8 @@ internal sealed partial class FlyoutWindow : Window
                 UpdateDeviceDetail();
                 return;
             }
-            string deviceState = page == "devices" ? controller.Preferences.LowBatteryThreshold + "\n" + string.Join("\n", controller.PresentedDevices.Select(d => $"{d.Id}|{d.DisplayName}|{d.Transport}|{d.Connected}|{d.Level}|{d.GaugeValue}|{d.Charging}|{d.IsCached}|{d.Note}")) : "";
-            string management = page == "manage" ? string.Join("\n", controller.ManagedDevices.Select(d => $"{d.Id}|{d.DisplayName}|{d.Level}|{d.IsCached}|{d.Connected}")
+            string deviceState = page == "devices" ? controller.Preferences.LowBatteryThreshold + "\n" + string.Join("\n", controller.PresentedDevices.Select(d => $"{d.Id}|{d.DisplayName}|{d.Transport}|{d.Connected}|{d.Level}|{d.GaugeValue}|{d.Charging}|{d.IsCached}|{d.Note}|{d.PinnedToTaskbar}|{d.CustomIcon}|{d.SecondaryBattery}|{d.CaseBattery}|{d.CustomLowThreshold}")) : "";
+            string management = page == "manage" ? string.Join("\n", controller.ManagedDevices.Select(d => $"{d.Id}|{d.DisplayName}|{d.Level}|{d.IsCached}|{d.Connected}|{d.PinnedToTaskbar}")
                 .Concat(HistoricalDevices().Select(d => $"{d.Id}|{JournalDisplayName(d)}"))) : "";
             bool changed = page switch
             {

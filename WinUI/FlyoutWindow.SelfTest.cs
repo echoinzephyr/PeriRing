@@ -192,7 +192,7 @@ internal sealed partial class FlyoutWindow
             await Task.Delay(180);
             Check(page == "settings" && Math.Abs(scroll.VerticalOffset - alertsReturnOffset) < 1,
                 "Back from diagnostics restores settings and its scroll position");
-            Invoke(NamedButton("低电量提醒"));
+            Invoke(NamedButton("低电量与免打扰"));
             await Task.Delay(45);
             var alertsFade = pageMotion;
             Check(uiSettings.AnimationsEnabled ? alertsFade?.GetCurrentState() == ClockState.Active : alertsFade is null,
@@ -202,7 +202,7 @@ internal sealed partial class FlyoutWindow
                 "Rebuilding the same page leaves its transition running");
             await Task.Delay(160);
             var threshold = Descendants(root).OfType<ComboBox>().Single(c => AutomationProperties.GetName(c) == "低电量阈值");
-            var enableAlerts = Descendants(root).OfType<ToggleSwitch>().Single(t => AutomationProperties.GetName(t) == "启用提醒");
+            var enableAlerts = Descendants(root).OfType<ToggleSwitch>().Single(t => AutomationProperties.GetName(t) == "启用低电量提醒");
             bool originalAlerts = enableAlerts.IsOn;
             enableAlerts.IsOn = !originalAlerts;
             Check(page == "battery-alerts" && controller.Preferences.LowBatteryAlerts == !originalAlerts && Descendants(root).Contains(enableAlerts),
@@ -219,7 +219,7 @@ internal sealed partial class FlyoutWindow
             Invoke(NamedButton("返回上一页"));
             await Task.Delay(200);
             Check(page == "settings" && Math.Abs(scroll.VerticalOffset - alertsReturnOffset) < 1
-                && Descendants(NamedButton("低电量提醒")).OfType<TextBlock>().Any(t => t.Text.EndsWith("阈值 40%", StringComparison.Ordinal)),
+                && Descendants(NamedButton("低电量与免打扰")).OfType<TextBlock>().Any(t => t.Text.EndsWith("阈值 40%", StringComparison.Ordinal)),
                 "Back from alerts restores settings and shows the saved threshold");
             ShowBatteryAlerts();
             await Task.Delay(150);
@@ -265,6 +265,30 @@ internal sealed partial class FlyoutWindow
             GoBack();
             Check(page == "manage", "Back from device details returns to device management");
             AppWindow.Resize(new Windows.Graphics.SizeInt32(originalWidth, originalHeight));
+
+            // Hover card must size its client area to fit full device names and icons without clipping.
+            if (controller is TrayController trayCtrl)
+            {
+                var hover = trayCtrl.HoverWindow;
+                hover.ShowValues([new("hover-ax5", "MCHOSE AX5 V2", true, 100, "迈从接收器", "2.4G", Charging: true)], controller.Preferences);
+                await Task.Delay(150);
+                var hoverContainer = hover.ContainerElement;
+                var hoverTexts = Descendants(hoverContainer).OfType<TextBlock>().ToArray();
+                var hoverIcons = Descendants(hoverContainer).OfType<FontIcon>().ToArray();
+                bool hoverFits = hoverContainer.ActualWidth >= hoverContainer.DesiredSize.Width - 0.5
+                    && hoverContainer.ActualHeight >= hoverContainer.DesiredSize.Height - 0.5
+                    && hoverTexts.Concat<FrameworkElement>(hoverIcons).All(e =>
+                    {
+                        if (e.ActualWidth <= 0 || e.ActualHeight <= 0) return false;
+                        var bounds = e.TransformToVisual(hoverContainer).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+                        return bounds.Left >= -0.5 && bounds.Top >= -0.5
+                            && bounds.Right <= hoverContainer.ActualWidth + 0.5
+                            && bounds.Bottom <= hoverContainer.ActualHeight + 0.5;
+                    })
+                    && hoverTexts.Any(t => t.Text == "MCHOSE AX5 V2" && !t.IsTextTrimmed);
+                Check(hoverFits, "Hover card fits icon, full device name and battery without horizontal or vertical clipping");
+                hover.HideValues();
+            }
         }
         finally
         {

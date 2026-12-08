@@ -1,0 +1,41 @@
+name: New Device / Protocol Support Request
+description: Request battery monitoring support for a wireless mouse, keyboard, headset, earbud, or controller
+title: "[Device]: "
+labels: ["device-support"]
+body:
+  - type: input
+    id: brand_model
+    attributes:
+      label: Brand and Exact Model
+      placeholder: e.g., MCHOSE A7 Ultra / Corsair HS80 Max / Keychron Q1 Max
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection Mode
+      options:
+        - 2.4G Wireless Receiver
+        - NearLink (StarFlash) Receiver
+        - USB Wired
+        - Bluetooth / BLE
+        - Multiple Modes
+    validations:
+      required: true
+  - type: input
+    id: vid_pid
+    attributes:
+      label: USB VID / PID (if known)
+      placeholder: e.g., 373B:1216
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Current Behavior and Official Driver Reading
+      description: Tell us what PeriRing currently shows vs. what the vendor software reports.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized Diagnostic Bundle
+      description: Open PeriRing Settings -> Diagnostics & Logs -> Export Sanitized Diagnostics, then drag and drop the ZIP here (device instance paths are hashed; no input events are recorded).

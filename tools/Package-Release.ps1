@@ -9,7 +9,7 @@ $releaseDirectory = Join-Path $projectRoot 'release'
 New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
 try {
     & (Join-Path $projectRoot 'build.ps1') -PublishDirectory $stage
-    $required = @('BatteryDisplay.exe', 'BatteryDisplay.dll', 'BatteryDisplay.deps.json', 'BatteryDisplay.runtimeconfig.json',
+    $required = @('PeriRing.exe', 'BatteryDisplay.exe', 'BatteryDisplay.dll', 'BatteryDisplay.deps.json', 'BatteryDisplay.runtimeconfig.json',
         'resources.pri', 'App.xbf', 'periring.ico', 'periring-64.png', 'README.md', 'SUPPORTED-DEVICES.md', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'CHANGELOG.md')
     foreach ($name in $required) {
         if (!(Test-Path -LiteralPath (Join-Path $stage $name))) { throw "发布文件缺失：$name" }
@@ -36,7 +36,7 @@ try {
         $allFiles = Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName
         foreach ($file in $allFiles) {
             $rel = $file.FullName.Substring($stagePrefix.Length).Replace('\', '/')
-            $isAppFile = ($rel -match '^(BatteryDisplay\.|resources\.pri$|App\.xbf$|periring\.ico$|periring-64\.png$|LICENSE$|[^/]+\.md$)')
+            $isAppFile = ($rel -match '^(PeriRing\.exe$|BatteryDisplay\.|resources\.pri$|App\.xbf$|periring\.ico$|periring-64\.png$|LICENSE$|[^/]+\.md$)')
             if ($isAppFile) {
                 [void]$appFileSet.Add($rel)
                 $dest = Join-Path $appStage ($rel.Replace('/', '\'))
@@ -64,11 +64,16 @@ try {
     [IO.File]::WriteAllText($manifestFile, ($manifest | ConvertTo-Json -Depth 4) + "`n", [Text.UTF8Encoding]::new($false))
     $manifestHash = (Get-FileHash -LiteralPath $manifestFile -Algorithm SHA256).Hash.ToLowerInvariant()
 
+    $nativeOut = Join-Path $releaseDirectory 'PeriRing.exe'
+    Copy-Item -LiteralPath (Join-Path $stage 'PeriRing.exe') -Destination $nativeOut -Force
+    $nativeHash = (Get-FileHash -LiteralPath $nativeOut -Algorithm SHA256).Hash.ToLowerInvariant()
+
     $hashFile = Join-Path $releaseDirectory "PeriRing-v$Version-SHA256.txt"
     $hashLines = @(
         "$fullHash  $([IO.Path]::GetFileName($zip))"
         "$appHash  $([IO.Path]::GetFileName($appZip))"
         "$manifestHash  $([IO.Path]::GetFileName($manifestFile))"
+        "$nativeHash  PeriRing.exe"
     ) -join "`n"
     [IO.File]::WriteAllText($hashFile, $hashLines + "`n", [Text.UTF8Encoding]::new($false))
     Write-Host "发布包：$zip ($([math]::Round($fullSize / 1MB, 2)) MB)"

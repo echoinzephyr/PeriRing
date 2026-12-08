@@ -17,7 +17,7 @@ internal sealed partial class FlyoutWindow
             body.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Message = controller.Error });
         var connected = devices.Where(d => d.IsPresent).ToList();
         int cached = connected.Count(d => d.IsCached);
-        body.Children.Add(SectionLabel(cached == 0 ? $"已连接 · {connected.Count}" : $"已连接 · {connected.Count - cached}   上次读数 · {cached}", first: true));
+        body.Children.Add(SectionLabel(cached == 0 ? $"已连接 ({connected.Count})" : $"已连接 ({connected.Count - cached})    上次读数 ({cached})", first: true));
         foreach (var d in connected) body.Children.Add(DeviceCard(d));
         if (connected.Count == 0)
         {
@@ -34,7 +34,7 @@ internal sealed partial class FlyoutWindow
             foreach (var d in other) list.Children.Add(DeviceCard(d));
             var expander = new Expander
             {
-                Header = $"未连接或暂未取得电量 · {other.Count}",
+                Header = $"未连接或暂未取得电量 ({other.Count})",
                 Content = list,
                 IsExpanded = disconnectedExpanded,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -64,7 +64,8 @@ internal sealed partial class FlyoutWindow
 
     private Border DeviceCard(Peripheral d)
     {
-        bool isLow = d.IsPresent && controller.Preferences.IsLow(d.GaugeValue);
+        int effectiveThreshold = d.CustomLowThreshold is >= 10 and <= 50 ? d.CustomLowThreshold : controller.Preferences.LowBatteryThreshold;
+        bool isLow = d.IsPresent && d.GaugeValue is int gv && gv <= effectiveThreshold;
         bool isCharging = d.Connected && d.Charging;
         var container = new Grid { ColumnSpacing = 4 };
         container.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -98,8 +99,15 @@ internal sealed partial class FlyoutWindow
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
-        string detail = d.IsCached ? d.Transport + " · 上次读数" : !d.Connected ? d.State : d.Transport + (d.Charging ? " · 充电中" : !d.CanShow ? " · 暂未取得电量" : "");
+        string detail = d.IsCached ? $"{d.Transport} / 上次读数" : !d.Connected ? d.State : d.Transport + (d.Charging ? " / 充电中" : !d.CanShow ? " / 暂未取得电量" : "");
         text.Children.Add(new TextBlock { Text = detail, FontSize = 11.5, Opacity = .62, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (d.SecondaryBattery.HasValue || d.CaseBattery.HasValue)
+        {
+            string lTxt = d.Battery.HasValue ? $"{d.Battery}%" : "--";
+            string rTxt = d.SecondaryBattery.HasValue ? $"{d.SecondaryBattery}%" : "--";
+            string cTxt = d.CaseBattery.HasValue ? $"{d.CaseBattery}%" : "--";
+            text.Children.Add(new TextBlock { Text = $"左 {lTxt} / 右 {rTxt} / 仓 {cTxt}", FontSize = 11, Opacity = .58, TextTrimming = TextTrimming.CharacterEllipsis });
+        }
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
 
@@ -136,7 +144,7 @@ internal sealed partial class FlyoutWindow
         mainButton.Click += (_, _) => Navigate(DevicePagePrefix + d.Id);
         container.Children.Add(mainButton);
 
-        bool isPinned = !controller.Preferences.HiddenDevices.Contains(d.Id);
+        bool isPinned = controller.IsIpcMode ? d.PinnedToTaskbar : !controller.Preferences.HiddenDevices.Contains(d.Id);
         var pinIcon = new FontIcon { Glyph = "\uE718", FontSize = 13 };
         var toggle = new Button
         {
@@ -150,14 +158,17 @@ internal sealed partial class FlyoutWindow
             VerticalAlignment = VerticalAlignment.Center
         };
         StylePinButton(toggle, pinIcon, isPinned);
-        ToolTipService.SetToolTip(toggle, isPinned ? "托盘显示中" : "未在托盘显示");
-        AutomationProperties.SetName(toggle, $"在托盘显示 {d.DisplayName}");
+        string pinOnTip = controller.IsIpcMode ? "已独立固定到任务栏（点击取消）" : "托盘显示中";
+        string pinOffTip = controller.IsIpcMode ? "独立固定到任务栏（直显数字电量）" : "未在托盘显示";
+        ToolTipService.SetToolTip(toggle, isPinned ? pinOnTip : pinOffTip);
+        AutomationProperties.SetName(toggle, controller.IsIpcMode ? $"独立固定 {d.DisplayName} 到任务栏" : $"在托盘显示 {d.DisplayName}");
         toggle.Click += (_, _) =>
         {
             isPinned = !isPinned;
             StylePinButton(toggle, pinIcon, isPinned);
-            ToolTipService.SetToolTip(toggle, isPinned ? "托盘显示中" : "未在托盘显示");
-            controller.ToggleDevice(d.Id, isPinned);
+            ToolTipService.SetToolTip(toggle, isPinned ? pinOnTip : pinOffTip);
+            if (controller.IsIpcMode) controller.SetDevicePinned(d.Id, isPinned);
+            else controller.ToggleDevice(d.Id, isPinned);
         };
         Grid.SetColumn(toggle, 1);
         container.Children.Add(toggle);
@@ -188,6 +199,21 @@ internal sealed partial class FlyoutWindow
 
     internal static string DeviceGlyph(Peripheral d)
     {
+        string iconCode = d.CustomIcon != "auto" ? d.CustomIcon : d.AutoIcon;
+        if (iconCode != "auto" && iconCode != "generic")
+        {
+            return iconCode switch
+            {
+                "mouse" => "\uE962",
+                "keyboard" => "\uE765",
+                "headset" => "\uE7F6",
+                "earbuds" => "\uED31",
+                "controller" => "\uE967",
+                "stylus" => "\uED63",
+                "speaker" => "\uE7F5",
+                _ => "\uE962"
+            };
+        }
         string name = (d.Name + " " + d.Source).ToLowerInvariant();
         if (new[] { "手柄", "xbox", "vader", "apex", "direwolf", "dual", "飞智", "controller", "gamepad", "xinput" }.Any(name.Contains)) return "\uE967";
         if (new[] { "keyboard", "rk61", "widow", "deathstalker", "键盘", "k65", "vk75", "vk87", "vk99", "valkyrie", "v75x", "sonix" }.Any(name.Contains)) return "\uE765";

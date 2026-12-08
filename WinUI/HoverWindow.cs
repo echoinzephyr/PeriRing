@@ -13,6 +13,7 @@ internal sealed class HoverWindow : Window
     private readonly Border container;
     private readonly Windows.UI.ViewManagement.UISettings uiSettings = new();
     private readonly IntPtr hwnd;
+    internal Border ContainerElement => container;
     public bool IsVisible { get; private set; }
 
     public HoverWindow()
@@ -88,7 +89,9 @@ internal sealed class HoverWindow : Window
                     Text = d.DisplayName,
                     FontSize = 12,
                     FontWeight = FontWeights.Medium,
-                    MaxWidth = 175,
+                    MaxWidth = 200,
+                    MaxLines = 1,
+                    TextWrapping = TextWrapping.NoWrap,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     Opacity = d.IsCached ? .78 : 1,
                     VerticalAlignment = VerticalAlignment.Center
@@ -134,13 +137,21 @@ internal sealed class HoverWindow : Window
             }
         }
 
-        container.Measure(new Windows.Foundation.Size(380, double.PositiveInfinity));
-        NativeWindow.Position(AppWindow, hwnd,
-            Math.Clamp(Math.Ceiling(container.DesiredSize.Width) + 2, 160, 386),
-            Math.Min(680, Math.Ceiling(container.DesiredSize.Height) + 2));
+        container.InvalidateMeasure();
+        container.Measure(new Windows.Foundation.Size(420, double.PositiveInfinity));
+        NativeWindow.PositionClient(AppWindow, hwnd,
+            Math.Clamp(Math.Ceiling(container.DesiredSize.Width) + 4, 160, 424),
+            Math.Min(680, Math.Ceiling(container.DesiredSize.Height) + 4));
         container.Opacity = 1;
         AppWindow.Show(false);
         NativeWindow.ShowInactive(hwnd);
+        container.UpdateLayout();
+        // Re-measure once after layout in case first-show font metrics expanded the row.
+        container.Measure(new Windows.Foundation.Size(420, double.PositiveInfinity));
+        if (container.ActualWidth + 0.5 < container.DesiredSize.Width || container.ActualHeight + 0.5 < container.DesiredSize.Height)
+            NativeWindow.PositionClient(AppWindow, hwnd,
+                Math.Clamp(Math.Ceiling(container.DesiredSize.Width) + 4, 160, 424),
+                Math.Min(680, Math.Ceiling(container.DesiredSize.Height) + 4));
         IsVisible = true;
     }
 

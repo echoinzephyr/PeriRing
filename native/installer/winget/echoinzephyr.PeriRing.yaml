@@ -1,0 +1,30 @@
+PackageIdentifier: echoinzephyr.PeriRing
+PackageVersion: 2.0.0
+PackageLocale: en-US
+Publisher: PeriRing Contributors
+PublisherUrl: https://github.com/echoinzephyr/PeriRing
+PublisherSupportUrl: https://github.com/echoinzephyr/PeriRing/issues
+PackageName: PeriRing
+PackageUrl: https://github.com/echoinzephyr/PeriRing
+License: GPL-3.0
+LicenseUrl: https://github.com/echoinzephyr/PeriRing/blob/main/LICENSE
+ShortDescription: Ultra-lightweight native Windows tray battery monitor for 2.4G, NearLink, and Bluetooth peripherals.
+Description: Real-time tray battery monitor for wireless mice, keyboards, headsets, earbuds, and controllers across 115+ brands. Pure native C++20/Win32/Direct2D with zero runtime dependencies, idle memory reclamation, 7-day battery trend analytics, and per-device taskbar pinning.
+Tags:
+  - battery
+  - bluetooth
+  - wireless
+  - tray
+  - peripherals
+  - gaming-mouse
+Installers:
+  - Architecture: x64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: PeriRing.exe
+        PortableCommandAlias: periring
+    InstallerUrl: https://github.com/echoinzephyr/PeriRing/releases/download/v2.0.0/PeriRing-v2.0.0-portable-win-x64.zip
+    InstallerSha256: bcd12669da9219ef558521de875bf23c6503b5c93155bece23b5b344fb9bae97
+ManifestType: singleton
+ManifestVersion: 1.6.0

@@ -1,0 +1,62 @@
+name: Native CI (PeriRing 2.0)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            cmake_arch: x64
+            run_tests: true
+          - arch: arm64
+            cmake_arch: ARM64
+            run_tests: false
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          cmake -S native -B native/build-${{ matrix.arch }} -G "Visual Studio 17 2022" -A ${{ matrix.cmake_arch }} -DPR_USE_MOCK_CORE=OFF -DPR_BUILD_TESTS=ON
+
+      - name: Build Release (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          cmake --build native/build-${{ matrix.arch }} --config Release --parallel
+
+      - name: Run C++ Unit Tests
+        if: matrix.run_tests
+        shell: pwsh
+        run: |
+          ctest --test-dir native/build-${{ matrix.arch }} -C Release --output-on-failure
+
+      - name: Package Portable Release (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          ./native/tools/Package-Release.ps1 -Version 2.0.0 -Arch ${{ matrix.arch }} -BuildDir native/build-${{ matrix.arch }}/Release
+
+      - name: Upload Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeriRing-native-win-${{ matrix.arch }}
+          path: |
+            native/release/PeriRing-v*-portable-win-${{ matrix.arch }}.zip
+            native/release/PeriRing-v*-SHA256.txt
+          retention-days: 14

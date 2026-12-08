@@ -129,9 +129,11 @@ internal static class NativeWindow
     }
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
-    public static void Position(AppWindow window, IntPtr hwnd, double width, double height)
+    public static void Position(AppWindow window, IntPtr hwnd, double width, double height, (int X, int Y)? anchorOverride = null)
     {
-        GetCursorPos(out var cursor);
+        Point cursor;
+        if (anchorOverride is { } anchor) cursor = new Point { X = anchor.X, Y = anchor.Y };
+        else GetCursorPos(out cursor);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfoW(MonitorFromPoint(cursor, 2), ref info)) return;
         double scale = Math.Max(1, GetDpiForWindow(hwnd) / 96d);
@@ -144,5 +146,41 @@ internal static class NativeWindow
         if (info.Work.Top > info.Monitor.Top) y = info.Work.Top + 12;
         if (info.Work.Left > info.Monitor.Left) x = info.Work.Left + 12;
         window.MoveAndResize(new Windows.Graphics.RectInt32(x, y, w, h));
+    }
+
+    public static void PositionClient(AppWindow window, IntPtr hwnd, double clientWidth, double clientHeight)
+    {
+        GetCursorPos(out var cursor);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfoW(MonitorFromPoint(cursor, 2), ref info)) return;
+        double scale = Math.Max(1, GetDpiForWindow(hwnd) / 96d);
+        int maxW = info.Work.Right - info.Work.Left - 24;
+        int maxH = info.Work.Bottom - info.Work.Top - 24;
+        // ResizeClient preserves the full XAML content area when SetBorderAndTitleBar(true, false) adds a non-client frame.
+        window.ResizeClient(new Windows.Graphics.SizeInt32(
+            Math.Clamp((int)Math.Ceiling(clientWidth * scale), 1, maxW),
+            Math.Clamp((int)Math.Ceiling(clientHeight * scale), 1, maxH)));
+        int w = Math.Min(window.Size.Width, maxW);
+        int h = Math.Min(window.Size.Height, maxH);
+        int x = info.Work.Right - w - 12;
+        int y = info.Work.Bottom - h - 12;
+        bool atTaskbar = cursor.Y >= info.Work.Bottom || cursor.Y <= info.Work.Top || cursor.X >= info.Work.Right || cursor.X <= info.Work.Left;
+        if (atTaskbar) x = Math.Clamp(cursor.X - w / 2, info.Work.Left + 12, info.Work.Right - w - 12);
+        if (info.Work.Top > info.Monitor.Top) y = info.Work.Top + 12;
+        if (info.Work.Left > info.Monitor.Left) x = info.Work.Left + 12;
+        window.Move(new Windows.Graphics.PointInt32(x, y));
+        double updatedScale = Math.Max(1, GetDpiForWindow(hwnd) / 96d);
+        if (Math.Abs(updatedScale - scale) > 0.01)
+        {
+            window.ResizeClient(new Windows.Graphics.SizeInt32(
+                Math.Clamp((int)Math.Ceiling(clientWidth * updatedScale), 1, maxW),
+                Math.Clamp((int)Math.Ceiling(clientHeight * updatedScale), 1, maxH)));
+            w = Math.Min(window.Size.Width, maxW);
+            h = Math.Min(window.Size.Height, maxH);
+            x = atTaskbar ? Math.Clamp(cursor.X - w / 2, info.Work.Left + 12, info.Work.Right - w - 12) : info.Work.Right - w - 12;
+            y = info.Work.Top > info.Monitor.Top ? info.Work.Top + 12 : info.Work.Bottom - h - 12;
+            if (info.Work.Left > info.Monitor.Left) x = info.Work.Left + 12;
+            window.Move(new Windows.Graphics.PointInt32(x, y));
+        }
     }
 }
