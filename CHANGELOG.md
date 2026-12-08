@@ -3,13 +3,15 @@
 ## v0.2.0 (2026-12-08)
 
 - **双进程内存隔离架构（C++20 常驻托盘 + 按需 WinUI 3 Fluent 面板）**：
-  - 常驻托盘守护进程 `PeriRing.exe` 由纯 C++20 / Win32 / Direct2D 构建，承载全部硬件扫描、聚合圆环与单设备固定图标、毫秒悬停气泡与右键菜单，后台静默不加载 .NET / WinUI 3 / GPU 驱动。
+  - 常驻托盘守护进程 `PeriRing.exe` 由纯 C++20 / Win32 / Direct2D 构建，承载全部硬件扫描、单一聚合圆环图标、毫秒悬停气泡与右键菜单，后台静默不加载 .NET / WinUI 3 / GPU 驱动。
   - 点击托盘时通过安全本地 Named Pipe（`PIPE_REJECT_REMOTE_CLIENTS` + 当前用户 SID DACL + 128-bit 随机令牌）按需拉起原汁原味的 WinUI 3 Fluent Acrylic 浮层 `BatteryDisplay.exe`，关闭浮层淡出完成后立即退出 UI 进程并回收全部内存。
-- **双形态任务栏显示**：保留分段圆环、同心圆环（含多色模式）与环形点阵三种聚合托盘样式，同时新增**单设备独立固定到任务栏**模式，一键将任意外设以高 DPI 数字百分比徽章固定在任务栏。
-- **设备与协议覆盖全面跃升**：内置目录扩展至 **115 个品牌 / 597 条设备与协议规则 / 5 大公模平台**（CompX / Nordic / Telink / Realtek / Sinowealth），新增 **星闪（NearLink）** 与 AirPods/TWS 左/右/仓电量解析，支持在数据目录放置 `custom-devices.json` 零编译扩展新设备。
+  - 完整兼容从 v0.1.8 自动更新升级（根目录保留 `BatteryDisplay.exe` 校验入口并自动接管 `--update-health` 健康检查与开机自启迁移）。
+- **设备与协议覆盖全面跃升**：
+  - 内置目录扩展至 **115 个品牌 / 597 条设备与协议规则 / 5 大公模平台**（CompX / Nordic / Telink / Realtek / Sinowealth），新增 **星闪（NearLink）** 与 AirPods / TWS 左/右/仓电量解析，支持在数据目录放置 `custom-devices.json` 零编译扩展新设备。
+  - 新增 **Wacom 蓝牙数位板（Intuos BT / Intuos Pro BT）** 原生纯只读蓝牙 HID 电量适配器（解析 `RID=0x81` / `RID=0x80` 实时电量与充电状态，已在 `Wacom Intuos PBS` / `CTL-4100WL` 实机验证与 Wacom Center 读数一致，不干扰官方驱动），同时补齐经典蓝牙 HID（UUID `0x1124`）识别与同名无电量蓝牙条目自动去重。
 - **交互与专注体验升级**：WinUI 3 面板补齐**全屏游戏免打扰**（`SHQueryUserNotificationState`）、**充满电（100%）提醒**、单设备独立低电量阈值、自定义设备图标类别、多模关联推荐、下载进度条与托盘中英双语切换，同时清理界面文本中的中圆点拼接。
-- **核心稳定性与性能优化**：修复退出时后台回调注销竞态（UAF）、MSVC `CVT1100` 重复 Manifest、`swprintf` 宽字符格式化缺陷、多屏 DPI 悬停/菜单定位与键盘导航；新增 `Catalog` 缓存、Windows 线程池扫描、蓝牙 PnP 枚举收窄与缓存脏写盘优化，消除高频 SSD 写入。
-- **自动化测试与 CI**：新增真实 Named Pipe IPC 端到端回归测试（`periring_tests.exe` 共 **936 项断言全部通过**），统一 GitHub Actions 双进程 CI 打包流程，支持默认 `%LOCALAPPDATA%\PeriRing` 与 `portable.txt` 便携双模式。
+- **核心稳定性与性能优化**：修复退出时后台回调注销竞态（UAF）、Direct2D 预乘 Alpha 托盘图标发虚、MSVC `CVT1100` 重复 Manifest、`swprintf` 宽字符格式化缺陷、多屏 DPI 悬停/菜单定位与键盘导航；新增 `Catalog` 缓存、Windows 线程池扫描、蓝牙 PnP 枚举收窄与缓存脏写盘优化，消除高频 SSD 写入。
+- **自动化测试与 CI**：新增真实 Named Pipe IPC 与 Wacom 协议端到端回归测试（`periring_tests.exe` 全部通过），统一 GitHub Actions 双进程 CI 打包流程，支持默认 `%LOCALAPPDATA%\PeriRing` 与 `portable.txt` 便携双模式。
 
 ## v0.1.8 · 2026-11-29
 

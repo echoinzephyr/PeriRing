@@ -5,6 +5,7 @@
 | 品牌 / 接口 | 当前覆盖范围 | 验证情况 |
 |---|---|---|
 | 标准蓝牙 | Windows 已上报电量的鼠标、键盘、耳机等；标准 BLE Battery Service | 本机系统读数已验证；BLE 直读待实测 |
+| Wacom 蓝牙数位板 | Intuos BT（`CTL-4100WL` / `CTL-6100WL` 等）与 Intuos Pro BT（`PTH-460` / `PTH-660` / `PTH-860` 等）经典蓝牙 HID（`VID 0x056A`, `UsagePage 0xFF0D`） | `Wacom Intuos PBS`（`CTL-4100WL`, `056A:03C6`）已实机验证实时百分比读数与 Wacom Center 一致；纯只读监听，不干扰官方驱动 |
 | 迈从 | AX5 V2、M7 / M7 Pro / M7 Ultra、L7 / L7 Pro / L7 Pro+ / L7 Ultra / L7 Ultra+、A7 / A7 Pro / A7 Ultra / A7 Ultra(RE)、A7 V2 Pro / Pro+ / Ultra / Ultra+ 的已登记有线接口及部分 Realtek 接收器 | AX5 V2 和 A7 Ultra(RE) 已在环电实测 2.4G，AX5 V2 有线已在环电实测。其余有线条目按公开协议接入，待环电实测 |
 | 迈从耳机 | V9 Turbo+ 的 2.4G 接收器 `3837:600A` | 已在 Test 1 验证正常连接下的电量读取及同时显示蓝牙外设。[验证记录](docs/MCHOSE-V9-TURBO-VALIDATION.md) |
 | 迈从键盘 | MCHOSE 2.4G Wireless 接收器 `41E4:2001` 的 Feature `0x06` 电量报告 | 已获用户实测 G87 读取 100%；只读集合，不下发配置命令。[验证记录](docs/ATK-NORDIC-MCHOSE-G87-VALIDATION.md) |

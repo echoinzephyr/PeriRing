@@ -12,7 +12,7 @@
 
 **用一圈，掌握外设电量。**
 
-环电 PeriRing 是一款面向 Windows 10/11 的轻量级任务栏外设电量监控工具，支持 2.4G 无线接收器、星闪（NearLink）、蓝牙 / BLE 与手柄外设。v0.2 采用 **「原生 C++20 托盘常驻 + 按需拉起 WinUI 3 Fluent 面板」双进程架构**：静默驻留任务栏时仅运行极轻量的原生守护进程（0% CPU、低私有内存占用、不加载 .NET 与 GPU 驱动），点击托盘时即时唤起原汁原味的 WinUI 3 Acrylic 浮层，关闭面板后自动退出 UI 进程并彻底回收内存。
+环电 PeriRing 是一款面向 Windows 10/11 的轻量级任务栏外设电量监控工具，支持 2.4G 无线接收器、星闪（NearLink）、蓝牙 / BLE、手柄与 Wacom 蓝牙数位板等无线外设。v0.2 采用 **「原生 C++20 托盘常驻 + 按需拉起 WinUI 3 Fluent 面板」双进程架构**：静默驻留任务栏时仅运行极轻量的原生守护进程（0% CPU、低私有内存占用、不加载 .NET 与 GPU 驱动），点击托盘时即时唤起原汁原味的 WinUI 3 Acrylic 浮层，关闭面板后自动退出 UI 进程并彻底回收内存。
 
 [下载最新版本](https://github.com/echoinzephyr/PeriRing/releases/latest) / [设备支持列表](SUPPORTED-DEVICES.md) / [自定义设备规则](native/data/README.md) / [更新记录](CHANGELOG.md) / [提交新设备适配](https://github.com/echoinzephyr/PeriRing/issues/new/choose)
 
@@ -21,12 +21,12 @@
 ## 核心特性
 
 - **双进程内存隔离架构**
-  - **常驻进程 `PeriRing.exe`（C++20 / Win32 / Direct2D 软渲）**：承担全部硬件扫描、热插拔事件监听、聚合圆环与固定任务栏图标、毫秒级悬停气泡、右键菜单与系统提醒。
+  - **常驻进程 `PeriRing.exe`（C++20 / Win32 / Direct2D 软渲）**：承担全部硬件扫描、热插拔事件监听、单一聚合圆环图标、毫秒级悬停气泡、右键菜单与系统提醒。
   - **按需面板 `BatteryDisplay.exe`（.NET 10 / WinUI 3 / Fluent UI）**：左键点击托盘或打开设置时通过安全本地 Named Pipe（当前用户 SID 鉴权 + 随机 128-bit 令牌）按需拉起；失去焦点或按 `Esc` 淡出关闭后立即退出进程，100% 归还内存。
 - **精致任务栏圆环显示**
   - **单一聚合圆环图标**（分段圆环 / 同心圆环 / 环形点阵）：多台外设共享一个高 DPI 矢量托盘图标，不占任务栏空间；同心圆环可选各圈分色。
 - **广泛的外设与协议覆盖**
-  - 内置 **115+ 品牌 / 597 条设备与协议规则 / 5 大公模平台**（CompX / Nordic / Telink / Realtek / Sinowealth），支持罗技、雷蛇、海盗船、赛睿、HyperX、华硕 ROG/TUF、Keychron、迈从、ATK/VGN/VXE、Pulsar、WLmouse、LAMZU、Glorious、NZXT、索尼 DualSense/DS4、Xbox/XInput、飞智、AirPods/TWS 蓝牙耳机及 **星闪（NearLink）** 外设。
+  - 内置 **115+ 品牌 / 597 条设备与协议规则 / 5 大公模平台**（CompX / Nordic / Telink / Realtek / Sinowealth），支持罗技、雷蛇、海盗船、赛睿、HyperX、华硕 ROG/TUF、Keychron、迈从、ATK/VGN/VXE、Pulsar、WLmouse、LAMZU、Glorious、NZXT、索尼 DualSense/DS4、Xbox/XInput、飞智、AirPods/TWS 蓝牙耳机、**星闪（NearLink）** 外设及 **Wacom 蓝牙数位板（Intuos BT / Intuos Pro BT）**。
   - 支持在数据目录放置 `custom-devices.json` 零编译自行扩展新设备规则。
 - **深度电量分析与多模关联**
   - 内置可交互的 **24 小时 / 7 天** 电量趋势曲线（低电量阈值参考线、充电段配色与悬停读数浮标）、上次充电时间、平均耗电率与保守续航参考。
