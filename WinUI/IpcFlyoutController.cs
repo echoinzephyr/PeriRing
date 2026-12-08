@@ -28,7 +28,7 @@ internal sealed class IpcFlyoutController : IFlyoutController, IDisposable
     private bool disposed;
 
     public bool IsIpcMode => true;
-    public string AppVersion { get; private set; } = "2.0.0";
+    public string AppVersion { get; private set; } = "0.2.0";
     public Preferences Preferences { get; } = new();
     public List<Peripheral> Devices { get; private set; } = [];
     public List<Peripheral> PresentedDevices => Devices;

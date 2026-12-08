@@ -1,5 +1,5 @@
 PackageIdentifier: echoinzephyr.PeriRing
-PackageVersion: 2.0.0
+PackageVersion: 0.2.0
 PackageLocale: en-US
 Publisher: PeriRing Contributors
 PublisherUrl: https://github.com/echoinzephyr/PeriRing
@@ -24,7 +24,7 @@ Installers:
     NestedInstallerFiles:
       - RelativeFilePath: PeriRing.exe
         PortableCommandAlias: periring
-    InstallerUrl: https://github.com/echoinzephyr/PeriRing/releases/download/v2.0.0/PeriRing-v2.0.0-portable-win-x64.zip
+    InstallerUrl: https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip
     InstallerSha256: bcd12669da9219ef558521de875bf23c6503b5c93155bece23b5b344fb9bae97
 ManifestType: singleton
 ManifestVersion: 1.6.0

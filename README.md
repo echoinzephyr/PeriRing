@@ -12,7 +12,7 @@
 
 **用一圈，掌握外设电量。**
 
-环电 PeriRing 是一款面向 Windows 10/11 的轻量级任务栏外设电量监控工具，支持 2.4G 无线接收器、星闪（NearLink）、蓝牙 / BLE 与手柄外设。v2.0 采用 **「原生 C++20 托盘常驻 + 按需拉起 WinUI 3 Fluent 面板」双进程架构**：静默驻留任务栏时仅运行极轻量的原生守护进程（0% CPU、低私有内存占用、不加载 .NET 与 GPU 驱动），点击托盘时即时唤起原汁原味的 WinUI 3 Acrylic 浮层，关闭面板后自动退出 UI 进程并彻底回收内存。
+环电 PeriRing 是一款面向 Windows 10/11 的轻量级任务栏外设电量监控工具，支持 2.4G 无线接收器、星闪（NearLink）、蓝牙 / BLE 与手柄外设。v0.2 采用 **「原生 C++20 托盘常驻 + 按需拉起 WinUI 3 Fluent 面板」双进程架构**：静默驻留任务栏时仅运行极轻量的原生守护进程（0% CPU、低私有内存占用、不加载 .NET 与 GPU 驱动），点击托盘时即时唤起原汁原味的 WinUI 3 Acrylic 浮层，关闭面板后自动退出 UI 进程并彻底回收内存。
 
 [下载最新版本](https://github.com/echoinzephyr/PeriRing/releases/latest) / [设备支持列表](SUPPORTED-DEVICES.md) / [自定义设备规则](native/data/README.md) / [更新记录](CHANGELOG.md) / [提交新设备适配](https://github.com/echoinzephyr/PeriRing/issues/new/choose)
 

@@ -1,10 +1,10 @@
-# Contributing to PeriRing 2.0
+# Contributing to PeriRing
 
 Thank you for helping expand PeriRing's native peripheral support and user experience!
 
 ## Architecture Overview
 
-PeriRing 2.0 is split along a strict C ABI boundary ([periring_core.h](include/periring_core.h)):
+PeriRing is split along a strict C ABI boundary ([periring_core.h](include/periring_core.h)):
 
 - **Frontend (`native/src/ui/`, `native/src/i18n/`)**: Pure Win32 + Direct2D 1.1 / DirectWrite tray host, aggregated ring and per-device numeric taskbar icons, Fluent hover card, flyout panel, and interactive 7-day battery trend charts.
 - **Backend (`native/src/core/`, `native/src/protocols/`, `native/src/storage/`)**: Native Windows HID / SetupAPI / Bluetooth / BLE GATT / HFP / XInput / Standard Battery / Flydigi providers, declarative JSON device catalog, 7-day journal & endurance math, alert engine (with fullscreen game DND), and WinHTTP + CNG SHA256 updater.

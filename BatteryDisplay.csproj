@@ -23,7 +23,7 @@
     <AssemblyTitle>环电 PeriRing</AssemblyTitle>
     <Product>环电 PeriRing</Product>
     <Description>环电 PeriRing 托盘外设电量面板</Description>
-    <Version>2.0.0</Version>
+    <Version>0.2.0</Version>
     <AssemblyName>BatteryDisplay</AssemblyName>
     <RootNamespace>BatteryDisplay</RootNamespace>
   </PropertyGroup>

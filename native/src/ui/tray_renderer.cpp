@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <vector>
 
 namespace pr::ui {
 
@@ -22,84 +25,177 @@ struct SegmentSpec {
     bool is_dot;
 };
 
+struct ConcentricSpec {
+    size_t device_index;
+    bool is_center_dot;
+    float radius;
+    float stroke_width;
+    int battery;
+    bool charging;
+    bool low;
+};
+
+// Matches SegmentedRing.cs (v0.1.8) geometry exactly
 std::vector<SegmentSpec> ComputeSegmentedLayout(const std::vector<PrDevice>& devices, const PrPreferences& prefs) {
     std::vector<SegmentSpec> out;
-    if (devices.empty()) return out;
-
     size_t count = devices.size();
-    size_t arc_count = (count <= 5) ? count : 3;
-    float gap = (arc_count == 1) ? 0.0f : 18.0f;
-    float total_arc_span = (count <= 5) ? 360.0f : 250.0f;
-    float per_sweep = (total_arc_span - gap * static_cast<float>(arc_count)) / static_cast<float>(arc_count);
+    if (count == 0) return out;
 
-    for (size_t i = 0; i < arc_count; ++i) {
-        const auto& d = devices[i];
+    auto make_seg = [&](const PrDevice& d, bool is_dot, float start, float sweep) {
         int val = EffectiveDisplayBattery(d, prefs.prefer_vendor_display);
         int thresh = EffectiveThreshold(d, prefs.low_battery_threshold);
-        float start = -90.0f + static_cast<float>(i) * (per_sweep + gap) + (arc_count > 1 ? gap * 0.5f : 0.0f);
-        float prog = (val >= 0) ? per_sweep * (std::clamp(val, 0, 100) / 100.0f) : 0.0f;
-        out.push_back({start, per_sweep, prog, val, d.connected && d.charging, val >= 0 && val <= thresh && !d.charging, false});
+        bool chg = d.connected && d.charging;
+        bool low = !chg && val >= 0 && val <= thresh;
+        float prog = (val >= 0) ? sweep * (std::clamp(val, 0, 100) / 100.0f) : 0.0f;
+        out.push_back({start, sweep, prog, val, chg, low, is_dot});
+    };
+
+    if (count <= 5) {
+        float sector = 360.0f / static_cast<float>(count);
+        float gap = (count == 1) ? 26.0f : 34.0f;
+        for (size_t i = 0; i < count; ++i) {
+            make_seg(devices[i], false, -90.0f + static_cast<float>(i) * sector + gap * 0.5f, sector - gap);
+        }
+        return out;
     }
 
-    if (count > 5) {
-        size_t dots = std::min<size_t>(count - 3, 6);
-        float dot_start = -90.0f + 260.0f;
-        float dot_step = 90.0f / static_cast<float>(std::max<size_t>(1, dots));
-        for (size_t i = 0; i < dots; ++i) {
-            const auto& d = devices[3 + i];
-            int val = EffectiveDisplayBattery(d, prefs.prefer_vendor_display);
-            int thresh = EffectiveThreshold(d, prefs.low_battery_threshold);
-            out.push_back({dot_start + dot_step * (static_cast<float>(i) + 0.5f), 0, 0, val,
-                           d.connected && d.charging, val >= 0 && val <= thresh && !d.charging, true});
-        }
+    constexpr float kDotWeight = 0.35f;
+    size_t dots = count - 3;
+    float arc_sector = 360.0f / (3.0f + static_cast<float>(dots) * kDotWeight);
+    float dot_sector = arc_sector * kDotWeight;
+    float arc_gap = std::min(34.0f, arc_sector * 0.6f);
+    for (size_t i = 0; i < 3; ++i) {
+        make_seg(devices[i], false, -90.0f + static_cast<float>(i) * arc_sector + arc_gap * 0.5f, arc_sector - arc_gap);
+    }
+    for (size_t i = 0; i < dots; ++i) {
+        make_seg(devices[3 + i], true, -90.0f + 3.0f * arc_sector + (static_cast<float>(i) + 0.5f) * dot_sector, 0.0f);
     }
     return out;
 }
 
+// Matches ConcentricRing.cs (v0.1.8) radii & stroke widths exactly
+std::vector<ConcentricSpec> ComputeConcentricLayout(const std::vector<PrDevice>& devices, const PrPreferences& prefs) {
+    std::vector<ConcentricSpec> out;
+    size_t count = devices.size();
+    if (count == 0) return out;
+
+    auto make_layer = [&](size_t idx, float radius, float stroke) {
+        const auto& d = devices[idx];
+        int val = EffectiveDisplayBattery(d, prefs.prefer_vendor_display);
+        int thresh = EffectiveThreshold(d, prefs.low_battery_threshold);
+        bool chg = d.connected && d.charging;
+        bool low = !chg && val >= 0 && val <= thresh;
+        out.push_back({idx, false, radius, stroke, val, chg, low});
+    };
+
+    if (count == 1) {
+        make_layer(0, 12.6f, 4.4f);
+        return out;
+    }
+    if (count == 2) {
+        make_layer(0, 13.2f, 3.8f);
+        make_layer(1, 5.8f, 3.8f);
+        return out;
+    }
+    if (count == 3) {
+        make_layer(0, 13.8f, 2.9f);
+        make_layer(1, 8.8f, 2.9f);
+        make_layer(2, 3.8f, 2.9f);
+        return out;
+    }
+
+    make_layer(0, 13.8f, 2.6f);
+    make_layer(1, 9.2f, 2.6f);
+    make_layer(2, 4.8f, 2.6f);
+
+    int min_ov = 101;
+    bool any_low = false;
+    bool any_chg = false;
+    for (size_t i = 3; i < count; ++i) {
+        const auto& d = devices[i];
+        int val = EffectiveDisplayBattery(d, prefs.prefer_vendor_display);
+        int thresh = EffectiveThreshold(d, prefs.low_battery_threshold);
+        bool chg = d.connected && d.charging;
+        if (val >= 0) {
+            min_ov = std::min(min_ov, val);
+            if (!chg && val <= thresh) any_low = true;
+        }
+        if (chg) any_chg = true;
+    }
+    out.push_back({3, true, 1.6f, 0.0f, min_ov <= 100 ? min_ov : -1, !any_low && any_chg, any_low});
+    return out;
+}
+
+// Encode a lossless straight-alpha 32-bit BI_RGB icon via CreateIconFromResourceEx.
+// Direct2D renders premultiplied BGRA (PBGRA), whereas Windows taskbar HICON expects
+// straight (non-premultiplied) BGRA32 with an explicitly zeroed AND mask.
+// Un-premultiplying eliminates the double-premultiplication dark halo / blur on Win11 taskbar.
 HICON WicBitmapToHIcon(IWICBitmap* bitmap) {
     if (!bitmap) return nullptr;
     UINT w = 0, h = 0;
     bitmap->GetSize(&w, &h);
-    if (w == 0 || h == 0) return nullptr;
+    if (w == 0 || h == 0 || w > 256 || h > 256) return nullptr;
 
-    BITMAPV5HEADER bi{};
-    bi.bV5Size = sizeof(bi);
-    bi.bV5Width = static_cast<LONG>(w);
-    bi.bV5Height = -static_cast<LONG>(h); // top-down DIB
-    bi.bV5Planes = 1;
-    bi.bV5BitCount = 32;
-    bi.bV5Compression = BI_BITFIELDS;
-    bi.bV5RedMask = 0x00FF0000;
-    bi.bV5GreenMask = 0x0000FF00;
-    bi.bV5BlueMask = 0x000000FF;
-    bi.bV5AlphaMask = 0xFF000000;
-
-    void* bits = nullptr;
-    HDC hdc = GetDC(nullptr);
-    HBITMAP color_bmp = CreateDIBSection(hdc, reinterpret_cast<BITMAPINFO*>(&bi), DIB_RGB_COLORS, &bits, nullptr, 0);
-    ReleaseDC(nullptr, hdc);
-    if (!color_bmp || !bits) {
-        if (color_bmp) DeleteObject(color_bmp);
-        return nullptr;
-    }
-
+    std::vector<uint8_t> pbgra(static_cast<size_t>(w) * h * 4);
     WICRect rc{0, 0, static_cast<INT>(w), static_cast<INT>(h)};
-    HRESULT hr = bitmap->CopyPixels(&rc, w * 4, w * h * 4, static_cast<BYTE*>(bits));
-    if (FAILED(hr)) {
-        DeleteObject(color_bmp);
+    if (FAILED(bitmap->CopyPixels(&rc, w * 4, static_cast<UINT>(pbgra.size()), pbgra.data()))) {
         return nullptr;
     }
 
-    HBITMAP mask_bmp = CreateBitmap(static_cast<int>(w), static_cast<int>(h), 1, 1, nullptr);
-    ICONINFO ii{};
-    ii.fIcon = TRUE;
-    ii.hbmMask = mask_bmp;
-    ii.hbmColor = color_bmp;
-    HICON hicon = CreateIconIndirect(&ii);
+    const size_t and_stride = ((w + 31u) / 32u) * 4u;
+    const size_t and_size = and_stride * h;
+    const size_t xor_size = static_cast<size_t>(w) * h * 4u;
+    const size_t dib_size = sizeof(BITMAPINFOHEADER) + xor_size + and_size;
 
-    DeleteObject(color_bmp);
-    DeleteObject(mask_bmp);
-    return hicon;
+    std::vector<uint8_t> dib(dib_size, 0);
+    BITMAPINFOHEADER bih{};
+    bih.biSize = sizeof(BITMAPINFOHEADER);
+    bih.biWidth = static_cast<LONG>(w);
+    bih.biHeight = static_cast<LONG>(h * 2); // XOR + AND mask
+    bih.biPlanes = 1;
+    bih.biBitCount = 32;
+    bih.biCompression = BI_RGB;
+    bih.biSizeImage = static_cast<DWORD>(xor_size + and_size);
+    std::memcpy(dib.data(), &bih, sizeof(bih));
+
+    // Bottom-up DIB rows with un-premultiplied (straight alpha) BGRA32 pixels
+    uint8_t* dst = dib.data() + sizeof(BITMAPINFOHEADER);
+    for (UINT y = 0; y < h; ++y) {
+        const uint8_t* src_row = pbgra.data() + static_cast<size_t>(h - 1 - y) * w * 4u;
+        uint8_t* dst_row = dst + static_cast<size_t>(y) * w * 4u;
+        for (UINT x = 0; x < w; ++x) {
+            uint8_t b = src_row[x * 4 + 0];
+            uint8_t g = src_row[x * 4 + 1];
+            uint8_t r = src_row[x * 4 + 2];
+            uint8_t a = src_row[x * 4 + 3];
+            if (a == 0) {
+                dst_row[x * 4 + 0] = 0;
+                dst_row[x * 4 + 1] = 0;
+                dst_row[x * 4 + 2] = 0;
+                dst_row[x * 4 + 3] = 0;
+            } else if (a == 255) {
+                dst_row[x * 4 + 0] = b;
+                dst_row[x * 4 + 1] = g;
+                dst_row[x * 4 + 2] = r;
+                dst_row[x * 4 + 3] = 255;
+            } else {
+                dst_row[x * 4 + 0] = static_cast<uint8_t>(std::min<unsigned>(255u, (static_cast<unsigned>(b) * 255u + a / 2u) / a));
+                dst_row[x * 4 + 1] = static_cast<uint8_t>(std::min<unsigned>(255u, (static_cast<unsigned>(g) * 255u + a / 2u) / a));
+                dst_row[x * 4 + 2] = static_cast<uint8_t>(std::min<unsigned>(255u, (static_cast<unsigned>(r) * 255u + a / 2u) / a));
+                dst_row[x * 4 + 3] = a;
+            }
+        }
+    }
+    // AND mask bytes are already zeroed in dib
+
+    return CreateIconFromResourceEx(
+        dib.data(),
+        static_cast<DWORD>(dib.size()),
+        TRUE,
+        0x00030000,
+        static_cast<int>(w),
+        static_cast<int>(h),
+        LR_DEFAULTCOLOR);
 }
 
 void DrawAggregatedCore(ID2D1RenderTarget* rt,
@@ -116,10 +212,10 @@ void DrawAggregatedCore(ID2D1RenderTarget* rt,
     float cy = (bounds.top + bounds.bottom) * 0.5f;
     float u = size / 32.0f;
 
-    D2D1_COLOR_F fg = light_bg ? Rgba(26, 30, 36, 1.0f) : Rgba(246, 248, 250, 1.0f);
-    D2D1_COLOR_F track_col = light_bg ? Rgba(26, 30, 36, 0.28f) : Rgba(246, 248, 250, 0.28f);
+    D2D1_COLOR_F fg = light_bg ? Rgba(25, 30, 35, 1.0f) : Rgba(246, 248, 250, 1.0f);
+    D2D1_COLOR_F track_col = D2D1::ColorF(fg.r, fg.g, fg.b, light_bg ? (72.0f / 255.0f) : (76.0f / 255.0f));
     D2D1_COLOR_F low_col = Rgba(246, 87, 94, 1.0f);
-    D2D1_COLOR_F chg_col = light_bg ? Rgba(20, 150, 104, 1.0f) : Rgba(74, 222, 155, 1.0f);
+    D2D1_COLOR_F chg_col = light_bg ? Rgba(22, 150, 106, 1.0f) : Rgba(74, 222, 155, 1.0f);
     D2D1_COLOR_F ring_palette[4] = {
         light_bg ? Rgba(22, 148, 106) : Rgba(86, 217, 165),
         light_bg ? Rgba(26, 118, 210) : Rgba(76, 185, 255),
@@ -136,102 +232,143 @@ void DrawAggregatedCore(ID2D1RenderTarget* rt,
     rt->CreateSolidColorBrush(fg, brush.GetAddressOf());
 
     if (prefs.tray_style == PR_TRAY_CONCENTRIC) {
-        if (devices.empty()) {
-            brush->SetColor(D2D1::ColorF(fg.r, fg.g, fg.b, 0.55f));
-            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 12.2f * u, 12.2f * u), brush.Get(), 3.6f * u);
+        auto layers = ComputeConcentricLayout(devices, prefs);
+        if (layers.empty()) {
+            brush->SetColor(D2D1::ColorF(fg.r, fg.g, fg.b, has_error ? (110.0f / 255.0f) : (145.0f / 255.0f)));
+            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 12.6f * u, 12.6f * u), brush.Get(), 4.0f * u);
         } else {
-            size_t ring_count = std::min<size_t>(devices.size(), 3);
-            const float radii[3] = {13.2f, 8.8f, 4.6f};
-            const float widths[3] = {ring_count == 1 ? 4.0f : 2.9f, 2.7f, 2.4f};
-            for (size_t i = 0; i < ring_count; ++i) {
-                const auto& d = devices[i];
-                int val = EffectiveDisplayBattery(d, prefs.prefer_vendor_display);
-                int thresh = EffectiveThreshold(d, prefs.low_battery_threshold);
-                bool low = val >= 0 && val <= thresh && !d.charging;
-                bool chg = d.connected && d.charging;
-                D2D1_COLOR_F base = prefs.concentric_color_rings ? ring_palette[i] : fg;
-                D2D1_COLOR_F col = has_error ? D2D1::ColorF(fg.r, fg.g, fg.b, 0.45f)
-                                             : (low ? low_col : (chg ? chg_col : base));
-                brush->SetColor(D2D1::ColorF(base.r, base.g, base.b, 0.28f));
-                rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radii[i] * u, radii[i] * u), brush.Get(), widths[i] * u);
-                if (!has_error && val >= 0) {
+            for (const auto& layer : layers) {
+                D2D1_COLOR_F base = prefs.concentric_color_rings
+                                        ? ring_palette[std::min<size_t>(layer.device_index, 3)]
+                                        : fg;
+                D2D1_COLOR_F col = has_error ? D2D1::ColorF(fg.r, fg.g, fg.b, 110.0f / 255.0f)
+                                             : (layer.low ? low_col : (layer.charging ? chg_col : base));
+                if (layer.is_center_dot) {
+                    if (has_error) continue;
                     brush->SetColor(col);
-                    float sweep = 360.0f * (std::clamp(val, 0, 100) / 100.0f);
-                    DrawCircularArc(rt, D2D1::Point2F(cx, cy), radii[i] * u, -90.0f, std::max(4.0f, sweep),
-                                    brush.Get(), widths[i] * u, round_cap.Get());
+                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), layer.radius * u, layer.radius * u), brush.Get());
+                    continue;
                 }
-            }
-            if (devices.size() > 3 && !has_error) {
-                brush->SetColor(prefs.concentric_color_rings ? ring_palette[3] : fg);
-                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 1.8f * u, 1.8f * u), brush.Get());
+                D2D1_COLOR_F tbase = has_error ? fg : (prefs.concentric_color_rings ? base : fg);
+                float ta = has_error ? (55.0f / 255.0f) : (prefs.concentric_color_rings ? (76.0f / 255.0f) : (74.0f / 255.0f));
+                brush->SetColor(D2D1::ColorF(tbase.r, tbase.g, tbase.b, ta));
+                rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), layer.radius * u, layer.radius * u), brush.Get(), layer.stroke_width * u);
+                if (!has_error && layer.battery >= 0) {
+                    brush->SetColor(col);
+                    if (layer.battery >= 100) {
+                        rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), layer.radius * u, layer.radius * u), brush.Get(), layer.stroke_width * u);
+                    } else {
+                        float sweep = 360.0f * (std::clamp(layer.battery, 0, 100) / 100.0f);
+                        DrawCircularArc(rt, D2D1::Point2F(cx, cy), layer.radius * u, -90.0f, std::max(0.5f, sweep),
+                                        brush.Get(), layer.stroke_width * u, round_cap.Get());
+                    }
+                }
             }
         }
     } else if (prefs.tray_style == PR_TRAY_DOT_RING) {
-        int min_val = 100;
-        bool any_val = false;
-        bool any_chg = false;
-        bool any_low = false;
-        for (const auto& d : devices) {
-            int val = EffectiveDisplayBattery(d, prefs.prefer_vendor_display);
-            int thresh = EffectiveThreshold(d, prefs.low_battery_threshold);
-            if (d.connected && d.charging) any_chg = true;
-            if (val >= 0) {
-                any_val = true;
-                min_val = std::min(min_val, val);
-                if (val <= thresh && !d.charging) any_low = true;
+        constexpr float kRingR = 11.4f;
+        D2D1_COLOR_F dim = D2D1::ColorF(fg.r, fg.g, fg.b, light_bg ? (62.0f / 255.0f) : (68.0f / 255.0f));
+
+        if (has_error) {
+            brush->SetColor(D2D1::ColorF(fg.r, fg.g, fg.b, 76.0f / 255.0f));
+            for (int i = 0; i < 8; ++i) {
+                float rad = (-90.0f + i * 45.0f) * kPi / 180.0f;
+                float dx = cx + kRingR * u * std::cos(rad);
+                float dy = cy + kRingR * u * std::sin(rad);
+                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 2.0f * u, 2.0f * u), brush.Get());
+            }
+        } else {
+            int min_val = 101;
+            bool lowest_chg = false;
+            int lowest_thresh = prefs.low_battery_threshold;
+            bool any_chg = false;
+            for (const auto& d : devices) {
+                int val = EffectiveDisplayBattery(d, prefs.prefer_vendor_display);
+                int thresh = EffectiveThreshold(d, prefs.low_battery_threshold);
+                bool chg = d.connected && d.charging;
+                if (chg) any_chg = true;
+                if (val < 0) continue;
+                int clamped = std::clamp(val, 0, 100);
+                if (clamped < min_val) {
+                    min_val = clamped;
+                    lowest_chg = chg;
+                    lowest_thresh = thresh;
+                } else if (clamped == min_val && !chg) {
+                    lowest_chg = false;
+                    lowest_thresh = std::max(lowest_thresh, thresh);
+                }
+            }
+
+            if (min_val > 100) {
+                brush->SetColor(D2D1::ColorF(fg.r, fg.g, fg.b, any_chg ? (68.0f / 255.0f) : (96.0f / 255.0f)));
+                for (int i = 0; i < 8; ++i) {
+                    float rad = (-90.0f + i * 45.0f) * kPi / 180.0f;
+                    float dx = cx + kRingR * u * std::cos(rad);
+                    float dy = cy + kRingR * u * std::sin(rad);
+                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 2.0f * u, 2.0f * u), brush.Get());
+                }
+                float core_r = any_chg ? 3.3f : 2.6f;
+                brush->SetColor(any_chg ? chg_col : D2D1::ColorF(fg.r, fg.g, fg.b, 128.0f / 255.0f));
+                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), core_r * u, core_r * u), brush.Get());
+            } else {
+                D2D1_COLOR_F active = lowest_chg ? chg_col : (min_val <= lowest_thresh ? low_col : fg);
+                float exact = static_cast<float>(min_val) / 100.0f * 8.0f;
+                for (int i = 0; i < 8; ++i) {
+                    float rad = (-90.0f + i * 45.0f) * kPi / 180.0f;
+                    float dx = cx + kRingR * u * std::cos(rad);
+                    float dy = cy + kRingR * u * std::sin(rad);
+                    float frac = std::clamp(exact - static_cast<float>(i), 0.0f, 1.0f);
+                    float r = 1.9f + frac * 1.2f;
+                    if (frac > 0.02f) {
+                        brush->SetColor(D2D1::ColorF(active.r, active.g, active.b, 0.26f + frac * 0.74f));
+                    } else {
+                        brush->SetColor(dim);
+                    }
+                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), r * u, r * u), brush.Get());
+                }
+                brush->SetColor(D2D1::ColorF(active.r, active.g, active.b, min_val == 0 ? (64.0f / 255.0f) : 1.0f));
+                rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 3.3f * u, 3.3f * u), brush.Get());
             }
         }
-        int lit = any_val ? std::clamp(static_cast<int>(std::lround(min_val * 8.0 / 100.0)), 1, 8) : 0;
-        D2D1_COLOR_F active = any_low ? low_col : (any_chg ? chg_col : fg);
-        for (int i = 0; i < 8; ++i) {
-            float rad = (-90.0f + i * 45.0f) * kPi / 180.0f;
-            float dx = cx + 11.8f * u * std::cos(rad);
-            float dy = cy + 11.8f * u * std::sin(rad);
-            brush->SetColor((!has_error && i < lit) ? active : track_col);
-            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 2.5f * u, 2.5f * u), brush.Get());
-        }
-        if (!has_error) {
-            brush->SetColor(any_val ? active : D2D1::ColorF(fg.r, fg.g, fg.b, 0.55f));
-            rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 3.6f * u, 3.6f * u), brush.Get());
-        }
     } else {
-        // Segmented Ring (default signature look)
+        // Segmented Ring (matches TrayIcon.cs / SegmentedRing.cs pixel-for-pixel)
         auto segs = ComputeSegmentedLayout(devices, prefs);
         if (segs.empty()) {
-            brush->SetColor(D2D1::ColorF(fg.r, fg.g, fg.b, 0.55f));
-            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 13.0f * u, 13.0f * u), brush.Get(), 3.8f * u);
+            brush->SetColor(D2D1::ColorF(fg.r, fg.g, fg.b, 145.0f / 255.0f));
+            rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 13.75f * u, 13.75f * u), brush.Get(), 4.2f * u);
         } else {
             for (const auto& seg : segs) {
-                D2D1_COLOR_F col = has_error ? D2D1::ColorF(fg.r, fg.g, fg.b, 0.45f)
+                D2D1_COLOR_F col = has_error ? D2D1::ColorF(fg.r, fg.g, fg.b, 130.0f / 255.0f)
                                              : (seg.charging ? chg_col : (seg.low ? low_col : fg));
                 if (seg.is_dot) {
                     float rad = seg.start_deg * kPi / 180.0f;
-                    float dx = cx + 13.0f * u * std::cos(rad);
-                    float dy = cy + 13.0f * u * std::sin(rad);
+                    float dx = cx + 13.75f * u * std::cos(rad);
+                    float dy = cy + 13.75f * u * std::sin(rad);
+                    float dot_r = (devices.size() > 12) ? 1.4f : 2.0f;
                     brush->SetColor(col);
-                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 1.9f * u, 1.9f * u), brush.Get());
+                    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), dot_r * u, dot_r * u), brush.Get());
                 } else {
                     brush->SetColor(track_col);
-                    DrawCircularArc(rt, D2D1::Point2F(cx, cy), 13.0f * u, seg.start_deg, seg.sweep_deg,
-                                    brush.Get(), 3.8f * u, round_cap.Get());
+                    DrawCircularArc(rt, D2D1::Point2F(cx, cy), 13.75f * u, seg.start_deg, seg.sweep_deg,
+                                    brush.Get(), 4.2f * u, round_cap.Get());
                     if (!has_error && seg.battery >= 0) {
                         brush->SetColor(col);
-                        DrawCircularArc(rt, D2D1::Point2F(cx, cy), 13.0f * u, seg.start_deg, std::max(4.0f, seg.progress_deg),
-                                        brush.Get(), 3.8f * u, round_cap.Get());
+                        DrawCircularArc(rt, D2D1::Point2F(cx, cy), 13.75f * u, seg.start_deg, std::max(0.5f, seg.progress_deg),
+                                        brush.Get(), 4.2f * u, round_cap.Get());
                     }
                 }
             }
         }
         if (!has_error) {
-            // Signature center diamond
+            // Signature center diamond (matches TrayIcon.cs: 9..23 => +/- 7.0u)
             ComPtr<ID2D1PathGeometry> diamond;
             if (SUCCEEDED(factory->CreatePathGeometry(diamond.GetAddressOf()))) {
                 ComPtr<ID2D1GeometrySink> sink;
                 if (SUCCEEDED(diamond->Open(sink.GetAddressOf()))) {
-                    sink->BeginFigure(D2D1::Point2F(cx, cy - 5.5f * u), D2D1_FIGURE_BEGIN_FILLED);
-                    sink->AddLine(D2D1::Point2F(cx + 5.5f * u, cy));
-                    sink->AddLine(D2D1::Point2F(cx, cy + 5.5f * u));
-                    sink->AddLine(D2D1::Point2F(cx - 5.5f * u, cy));
+                    sink->BeginFigure(D2D1::Point2F(cx, cy - 7.0f * u), D2D1_FIGURE_BEGIN_FILLED);
+                    sink->AddLine(D2D1::Point2F(cx + 7.0f * u, cy));
+                    sink->AddLine(D2D1::Point2F(cx, cy + 7.0f * u));
+                    sink->AddLine(D2D1::Point2F(cx - 7.0f * u, cy));
                     sink->EndFigure(D2D1_FIGURE_END_CLOSED);
                     sink->Close();
                     brush->SetColor(fg);
@@ -337,11 +474,9 @@ HICON RenderPinnedDeviceTrayIcon(const PrDevice& device,
     rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     rt->Clear(D2D1::ColorF(0, 0, 0, 0));
 
-    // Subtle rounded badge background
     D2D1_ROUNDED_RECT bg_rr{D2D1::RectF(1.0f * u, 1.5f * u, fsz - 1.0f * u, fsz - 1.5f * u), 5.5f * u, 5.5f * u};
     rt->FillRoundedRectangle(bg_rr, brush.Get());
 
-    // Bold crisp numeric text (e.g. "78", "100", "--")
     wchar_t text[8];
     if (val >= 0 && present) {
         std::swprintf(text, 8, L"%d", std::clamp(val, 0, 100));
@@ -358,7 +493,6 @@ HICON RenderPinnedDeviceTrayIcon(const PrDevice& device,
         rt->DrawTextW(text, static_cast<UINT32>(std::wcslen(text)), fmt.Get(), text_rc, brush.Get());
     }
 
-    // Bottom crisp battery level progress bar
     float bar_x0 = 4.0f * u;
     float bar_x1 = fsz - 4.0f * u;
     float bar_y0 = fsz - 6.5f * u;

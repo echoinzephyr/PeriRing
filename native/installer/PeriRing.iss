@@ -1,8 +1,8 @@
-; PeriRing 2.0 Installer Script (Inno Setup 6)
+; PeriRing 0.2.0 Installer Script (Inno Setup 6)
 ; Zero external runtime dependencies (native C++20 / Win32 / Direct2D)
 
 #define MyAppName "PeriRing"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "PeriRing Contributors"
 #define MyAppURL "https://github.com/echoinzephyr/PeriRing"
 #define MyAppExeName "PeriRing.exe"

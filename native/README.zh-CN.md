@@ -1,6 +1,6 @@
-# 环电 PeriRing 2.0 原生守护进程（`native/`）
+# 环电 PeriRing 原生守护进程（`native/`）
 
-本目录包含 PeriRing 2.0 的 **C++20 / Win32 / Direct2D 常驻托盘守护进程（`PeriRing.exe`）** 与 **核心协议库（`periring_core`）**，通过本地安全 Named Pipe IPC 按需拉起根目录的 WinUI 3 Fluent 面板（`BatteryDisplay.exe`），关闭面板后 UI 进程自动退出，确保后台静默 0% CPU 与极低私有内存占用。
+本目录包含 PeriRing v0.2 的 **C++20 / Win32 / Direct2D 常驻托盘守护进程（`PeriRing.exe`）** 与 **核心协议库（`periring_core`）**，通过本地安全 Named Pipe IPC 按需拉起 `ui\BatteryDisplay.exe`（WinUI 3 Fluent 面板），关闭面板后 UI 进程自动退出，确保后台静默 0% CPU 与极低私有内存占用。
 
 [项目总览 README](../README.md) / [English README](README.md) / [自定义设备规则](data/README.md) / [参与贡献](CONTRIBUTING.md)
 

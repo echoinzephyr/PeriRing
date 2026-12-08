@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define PR_VERSION_STRING "2.0.0"
+#define PR_VERSION_STRING "0.2.0"
 
 typedef enum PrDeviceIcon {
     PR_ICON_AUTO = 0,

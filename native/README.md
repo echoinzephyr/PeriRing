@@ -1,6 +1,6 @@
-# PeriRing 2.0 Native Daemon (`native/`)
+# PeriRing Native Daemon (`native/`)
 
-This directory contains the **C++20 / Win32 / Direct2D resident tray daemon (`PeriRing.exe`)** and **core protocol library (`periring_core`)** for PeriRing 2.0. It stays resident in the Windows system tray with 0% idle CPU and minimal private memory (no .NET, WinUI, or D3D11 loaded while idle), and launches the WinUI 3 Fluent flyout (`BatteryDisplay.exe`) on demand over a local Named Pipe IPC channel, exiting the UI process as soon as the flyout closes.
+This directory contains the **C++20 / Win32 / Direct2D resident tray daemon (`PeriRing.exe`)** and **core protocol library (`periring_core`)** for PeriRing v0.2. It stays resident in the Windows system tray with 0% idle CPU and minimal private memory (no .NET, WinUI, or D3D11 loaded while idle), and launches the WinUI 3 Fluent flyout (`ui/BatteryDisplay.exe`) on demand over a local Named Pipe IPC channel, exiting the UI process as soon as the flyout closes.
 
 [Project README](../README.md) / [简体中文](README.zh-CN.md) / [Custom Device Catalog](data/README.md) / [Contributing](CONTRIBUTING.md)
 

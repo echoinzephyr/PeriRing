@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '2.0.0',
+    [string]$Version = '0.2.0',
     [string]$Arch = 'x64',
     [string]$BuildDir = (Join-Path $PSScriptRoot '..\build')
 )

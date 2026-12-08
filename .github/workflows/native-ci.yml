@@ -1,4 +1,4 @@
-name: Native CI (PeriRing 2.0)
+name: Native CI (PeriRing)
 
 on:
   push:
@@ -50,7 +50,7 @@ jobs:
       - name: Package Portable Release (${{ matrix.arch }})
         shell: pwsh
         run: |
-          ./native/tools/Package-Release.ps1 -Version 2.0.0 -Arch ${{ matrix.arch }} -BuildDir native/build-${{ matrix.arch }}/Release
+          ./native/tools/Package-Release.ps1 -Version 0.2.0 -Arch ${{ matrix.arch }} -BuildDir native/build-${{ matrix.arch }}/Release
 
       - name: Upload Release Artifact
         uses: actions/upload-artifact@v4
