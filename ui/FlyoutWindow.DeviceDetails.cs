@@ -265,9 +265,7 @@ internal sealed partial class FlyoutWindow
         };
 
         return SettingsGroup(
-            ToggleSetting("\uE718", "独立固定到任务栏", "在任务栏单独显示数字百分比图标", d.PinnedToTaskbar,
-                value => controller.SetDevicePinned(d.Id, value)),
-            ToggleSetting("\uEA3A", "在聚合圆环中显示", "纳入主托盘圆环统计", !controller.Preferences.HiddenDevices.Contains(d.Id),
+            ToggleSetting("\uE718", "在托盘图标中显示", "纳入任务栏聚合圆环显示", !controller.Preferences.HiddenDevices.Contains(d.Id),
                 value => controller.ToggleDevice(d.Id, value)),
             SettingsRow("\uE771", "设备图标", "手动覆盖自动识别的图标类别", iconPicker),
             SettingsRow("\uEBA7", "独立低电量阈值", "为此设备设置专属提醒门槛", thresholdPicker));

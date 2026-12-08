@@ -247,110 +247,36 @@ void TrayHost::RefreshIcons() {
     bool light_tb = IsTaskbarLightTheme();
     int icon_sz = GetTaskbarTrayIconSize();
 
-    // 1. Separate individually pinned devices from devices shown in the primary ring icon
-    std::vector<PrDevice> pinned;
-    for (const auto& d : all) {
-        if (d.pinned_to_taskbar && DeviceIsPresent(d)) pinned.push_back(d);
-    }
-
-    std::vector<PrDevice> unpinned_tray;
-    for (const auto& d : tray) {
-        if (!d.pinned_to_taskbar) unpinned_tray.push_back(d);
-    }
-
-    // Show the primary ring icon unless every visible device is already represented by a pinned icon.
-    const bool show_primary = pinned.empty() || !unpinned_tray.empty();
-    if (show_primary) {
-        HICON new_primary = RenderAggregatedTrayIcon(unpinned_tray, prefs, has_error, light_tb, icon_sz);
-        if (new_primary) {
-            NOTIFYICONDATAW nid{};
-            nid.cbSize = sizeof(nid);
-            nid.hWnd = hwnd_;
-            nid.uID = kPrimaryIconUid;
-            nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-            nid.uCallbackMessage = kWmTrayIcon;
-            nid.hIcon = new_primary;
-            nid.szTip[0] = L'\0';
-            if (!primary_added_) {
-                if (Shell_NotifyIconW(NIM_ADD, &nid)) primary_added_ = true;
-            } else {
-                Shell_NotifyIconW(NIM_MODIFY, &nid);
-            }
-            if (primary_icon_) DestroyIcon(primary_icon_);
-            primary_icon_ = new_primary;
-        }
-    } else if (primary_added_) {
+    // Always show a single primary aggregated ring tray icon (matches v0.1.8).
+    HICON new_primary = RenderAggregatedTrayIcon(tray, prefs, has_error, light_tb, icon_sz);
+    if (new_primary) {
         NOTIFYICONDATAW nid{};
         nid.cbSize = sizeof(nid);
         nid.hWnd = hwnd_;
         nid.uID = kPrimaryIconUid;
-        Shell_NotifyIconW(NIM_DELETE, &nid);
-        primary_added_ = false;
-        if (primary_icon_) { DestroyIcon(primary_icon_); primary_icon_ = nullptr; }
-    }
-
-    // 2. Independent pinned device numeric tray icons
-
-    for (auto it = pinned_slots_.begin(); it != pinned_slots_.end();) {
-        bool keep = std::any_of(pinned.begin(), pinned.end(),
-                                [&](const PrDevice& d) { return it->device_id == d.id; });
-        if (!keep) {
-            NOTIFYICONDATAW nid{};
-            nid.cbSize = sizeof(nid);
-            nid.hWnd = hwnd_;
-            nid.uID = it->uid;
-            Shell_NotifyIconW(NIM_DELETE, &nid);
-            if (it->hicon) DestroyIcon(it->hicon);
-            it = pinned_slots_.erase(it);
+        nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+        nid.uCallbackMessage = kWmTrayIcon;
+        nid.hIcon = new_primary;
+        nid.szTip[0] = L'\0';
+        if (!primary_added_) {
+            if (Shell_NotifyIconW(NIM_ADD, &nid)) primary_added_ = true;
         } else {
-            ++it;
-        }
-    }
-
-    size_t max_pin = std::min<size_t>(pinned.size(), 8);
-    for (size_t i = 0; i < max_pin; ++i) {
-        const auto& d = pinned[i];
-        HICON hico = RenderPinnedDeviceTrayIcon(d, prefs, light_tb, icon_sz);
-        if (!hico) continue;
-
-        auto found = std::find_if(pinned_slots_.begin(), pinned_slots_.end(),
-                                  [&](const PinnedTraySlot& s) { return s.device_id == d.id; });
-        if (found == pinned_slots_.end()) {
-            UINT uid = kPinnedIconBaseUid;
-            while (std::any_of(pinned_slots_.begin(), pinned_slots_.end(),
-                               [uid](const PinnedTraySlot& s) { return s.uid == uid; })) {
-                ++uid;
-            }
-            NOTIFYICONDATAW nid{};
-            nid.cbSize = sizeof(nid);
-            nid.hWnd = hwnd_;
-            nid.uID = uid;
-            nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-            nid.uCallbackMessage = kWmTrayIcon;
-            nid.hIcon = hico;
-            std::wstring tip = i18n::Utf8ToWide(d.alias[0] ? d.alias : d.name);
-            std::wcsncpy(nid.szTip, tip.c_str(), 127);
-            nid.szTip[127] = L'\0';
-            if (Shell_NotifyIconW(NIM_ADD, &nid)) {
-                pinned_slots_.push_back({uid, d.id, hico});
-            } else {
-                DestroyIcon(hico);
-            }
-        } else {
-            NOTIFYICONDATAW nid{};
-            nid.cbSize = sizeof(nid);
-            nid.hWnd = hwnd_;
-            nid.uID = found->uid;
-            nid.uFlags = NIF_ICON | NIF_TIP;
-            nid.hIcon = hico;
-            std::wstring tip = i18n::Utf8ToWide(d.alias[0] ? d.alias : d.name);
-            std::wcsncpy(nid.szTip, tip.c_str(), 127);
-            nid.szTip[127] = L'\0';
             Shell_NotifyIconW(NIM_MODIFY, &nid);
-            if (found->hicon) DestroyIcon(found->hicon);
-            found->hicon = hico;
         }
+        if (primary_icon_) DestroyIcon(primary_icon_);
+        primary_icon_ = new_primary;
     }
+
+    // Ensure no duplicate pinned device icons remain on the taskbar.
+    for (auto& slot : pinned_slots_) {
+        NOTIFYICONDATAW nid{};
+        nid.cbSize = sizeof(nid);
+        nid.hWnd = hwnd_;
+        nid.uID = slot.uid;
+        Shell_NotifyIconW(NIM_DELETE, &nid);
+        if (slot.hicon) DestroyIcon(slot.hicon);
+    }
+    pinned_slots_.clear();
 
     if (hover_ && hover_->IsVisible()) {
         hover_->UpdateIfVisible(tray, prefs);
