@@ -11,8 +11,7 @@ $env:TMP = $buildTemp
 Push-Location $PSScriptRoot
 try {
     $rootOut = [IO.Path]::GetFullPath($PublishDirectory)
-    $uiOut = Join-Path $rootOut 'ui'
-    New-Item -ItemType Directory -Force -Path $uiOut | Out-Null
+    New-Item -ItemType Directory -Force -Path $rootOut | Out-Null
 
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     $msbuild = $null
@@ -23,21 +22,20 @@ try {
             if (Test-Path -LiteralPath $candidate) { $msbuild = $candidate }
         }
     }
+    $uiProj = Join-Path $PSScriptRoot 'ui\BatteryDisplay.csproj'
     if ($msbuild) {
-        & $msbuild BatteryDisplay.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:SelfContained=false /p:NuGetAudit=false /p:RestoreIgnoreFailedSources=true "/p:PublishDir=$uiOut\" /nologo /verbosity:minimal
+        & $msbuild $uiProj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:SelfContained=false /p:NuGetAudit=false /p:RestoreIgnoreFailedSources=true "/p:PublishDir=$rootOut\" /nologo /verbosity:minimal
     } else {
-        $publishArgs = @('publish', 'BatteryDisplay.csproj', '-c', 'Release', '-p:Platform=x64', '-p:SelfContained=false', '-p:NuGetAudit=false', '-o', $uiOut)
-        if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'obj\project.assets.json')) { $publishArgs += '--no-restore' }
+        $publishArgs = @('publish', $uiProj, '-c', 'Release', '-p:Platform=x64', '-p:SelfContained=false', '-p:NuGetAudit=false', '-o', $rootOut)
+        if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'ui\obj\project.assets.json')) { $publishArgs += '--no-restore' }
         & dotnet @publishArgs
     }
     if ($LASTEXITCODE -ne 0) { throw '编译失败' }
-    Write-Host "已生成 WinUI 3 面板：$(Join-Path $uiOut 'BatteryDisplay.exe')"
+    Write-Host "已生成 WinUI 3 面板：$(Join-Path $rootOut 'BatteryDisplay.exe')"
 
     foreach ($doc in @('README.md', 'SUPPORTED-DEVICES.md', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'CHANGELOG.md')) {
         $src = Join-Path $PSScriptRoot $doc
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $rootOut $doc) -Force }
-        $dup = Join-Path $uiOut $doc
-        if (Test-Path -LiteralPath $dup) { Remove-Item -LiteralPath $dup -Force }
     }
 
     $nativeCandidates = @(

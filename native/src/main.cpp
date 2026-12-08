@@ -59,14 +59,15 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrev*/, LPWSTR /*lpCmd
     std::wstring health_path = GetArgValue(args, L"--update-health");
     std::wstring out_dir = GetArgValue(args, L"--out-dir");
 
-    if (!health_path.empty()) {
+    auto write_health_marker = [&health_path]() {
+        if (health_path.empty()) return;
         FILE* f = _wfopen(health_path.c_str(), L"wb");
         if (f) {
             const char* ver = pr_core_version();
             fwrite(ver, 1, std::strlen(ver), f);
             fclose(f);
         }
-    }
+    };
 
     // Headless CLI operations
     if (diagnose || export_diag) {
@@ -88,6 +89,7 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrev*/, LPWSTR /*lpCmd
         } else {
             std::string json_path = app_dir_utf8 + "\\diagnostics.json";
             exit_code = pr_core_write_diagnose_json(core, json_path.c_str()) ? 0 : 1;
+            if (exit_code == 0) write_health_marker();
         }
         pr_core_destroy(core);
         CoUninitialize();
@@ -137,6 +139,7 @@ int WINAPI wWinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrev*/, LPWSTR /*lpCmd
     {
         pr::ui::TrayHost host(core, preview);
         if (host.Initialize(show_start || preview)) {
+            write_health_marker();
             rc = host.RunMessageLoop();
         } else {
             rc = 1;

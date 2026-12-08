@@ -18,7 +18,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\periring.ico</ApplicationIcon>
+    <ApplicationIcon>..\Assets\periring.ico</ApplicationIcon>
     <Title>环电 PeriRing</Title>
     <AssemblyTitle>环电 PeriRing</AssemblyTitle>
     <Product>环电 PeriRing</Product>
@@ -31,16 +31,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.6.4" />
     <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.6.4" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.6.4" />
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
-    <EmbeddedResource Include="DeviceCatalog.json" />
-    <EmbeddedResource Include="tools\Apply-Update.ps1" />
-    <None Update="README.md" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="SUPPORTED-DEVICES.md" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="LICENSE" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="CHANGELOG.md" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="Assets\periring.ico" TargetPath="periring.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="Assets\periring-64.png" TargetPath="periring-64.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\Assets\periring.ico" Link="periring.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\Assets\periring-64.png" Link="periring-64.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="PublishWinUIResources" AfterTargets="Publish">
     <Copy SourceFiles="$(TargetDir)resources.pri" DestinationFolder="$(PublishDir)" Condition="Exists('$(TargetDir)resources.pri')" />

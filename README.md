@@ -105,7 +105,7 @@ flowchart LR
 2. 完整解压到一个可写目录，运行其中的 **`PeriRing.exe`**（开机自启同样注册 `PeriRing.exe`）。
 3. 若任务栏折叠了新图标，点击通知区域 **^** 将环电拖到常驻区即可。
 
-> 请保留整个解压目录（包含同级的 `ui\` 面板模块目录），以便点击托盘时按需拉起 WinUI 3 面板。
+> 请保留整个解压目录（含同级按需面板 `BatteryDisplay.exe` 及运行库），以便点击托盘时按需拉起 WinUI 3 面板；从 v0.1.x 自动更新或误点旧快捷方式启动 `BatteryDisplay.exe` 时会自动无缝切换到原生 `PeriRing.exe` 并迁移开机自启项。
 
 ### 运行环境要求
 
@@ -128,7 +128,7 @@ flowchart LR
 | 悬停托盘图标 | 毫秒弹出 C++ 原生悬停卡片，展示设备图标、迷你电量条、充电标记、精确百分比与 TWS 左/右/仓电量 |
 | 左键点击主托盘图标 | 按需拉起或收起 WinUI 3 设备浮层 |
 | 左键点击独立固定图标 | 直接打开对应设备的详情页与 7 天电量曲线 |
-| 右键点击托盘图标 | 快速刷新、设备排序、快速固定/取消固定到任务栏、切换托盘样式、全屏免打扰、开机自启、切换中英文、设置、退出 |
+| 右键点击托盘图标 | 快速刷新、设备排序、快速切换设备在托盘中的显示/隐藏、切换托盘样式、全屏免打扰、开机自启、切换中英文、设置、退出 |
 | 浮层顶部图钉 | 保持浮层常开；未固定时失去焦点或按 `Esc` 自动收起并退出 UI 进程 |
 | 拖动浮层边缘 | 自由调整窗口大小，尺寸自动同步保存 |
 
@@ -168,11 +168,8 @@ ctest --test-dir native/build-sw --output-on-failure
 ### 2. 构建 WinUI 3 面板并组装双进程目录
 
 ```powershell
-# 一键编译 WinUI 3 面板并自动组装同级 PeriRing.exe
-.\build.ps1 -PublishDirectory .\dist-dual
-
-# 运行 C# 核心协议与存储自测
-.\dist-dual\BatteryDisplay.exe --self-test
+# 一键编译 WinUI 3 面板并自动组装同级 PeriRing.exe 到 dist/
+.\build.ps1 -PublishDirectory .\dist
 ```
 
 ### 3. 打包发布压缩包（含全量包、增量补丁与 SHA256）
@@ -198,11 +195,12 @@ ctest --test-dir native/build-sw --output-on-failure
 │   │   └── ui/                 # TrayHost、TrayRenderer、HoverCard、ContextMenu、Named Pipe IPC
 │   ├── tests/                  # 936 项 C++ 核心、协议、存储与 IPC 自动化测试
 │   └── installer/              # Inno Setup 安装脚本与 winget 清单
-├── WinUI/                      # .NET 10 / WinUI 3 按需浮层面板 BatteryDisplay.exe
+├── ui/                         # .NET 10 / WinUI 3 按需浮层面板 ui\BatteryDisplay.exe
+│   ├── BatteryDisplay.csproj   # 极简 WinUI 3 工程（零后台扫描与托盘代码）
 │   ├── IFlyoutController.cs    # 面板控制器接口抽象
 │   ├── IpcFlyoutController.cs  # Named Pipe IPC 客户端（关窗即退出）
 │   ├── FlyoutWindow*.cs        # Fluent Acrylic 7 页浮层、折线图、多模关联与设置
-│   └── Program.cs              # 支持 --ipc-pipe 按需启动与独立自测入口
+│   └── Program.cs              # --ipc-pipe 按需启动与旧入口自动移交
 ├── tools/                      # 双进程发布打包脚本
 ├── docs/                       # 界面预览截图与硬件实测验证记录
 └── .github/workflows/          # GitHub Actions 统一 CI 与原生双架构 CI

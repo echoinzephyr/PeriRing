@@ -247,31 +247,49 @@ void TrayHost::RefreshIcons() {
     bool light_tb = IsTaskbarLightTheme();
     int icon_sz = GetTaskbarTrayIconSize();
 
-    // 1. Primary aggregated ring icon
-    HICON new_primary = RenderAggregatedTrayIcon(tray, prefs, has_error, light_tb, icon_sz);
-    if (new_primary) {
-        NOTIFYICONDATAW nid{};
-        nid.cbSize = sizeof(nid);
-        nid.hWnd = hwnd_;
-        nid.uID = kPrimaryIconUid;
-        nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-        nid.uCallbackMessage = kWmTrayIcon;
-        nid.hIcon = new_primary;
-        nid.szTip[0] = L'\0';
-        if (!primary_added_) {
-            if (Shell_NotifyIconW(NIM_ADD, &nid)) primary_added_ = true;
-        } else {
-            Shell_NotifyIconW(NIM_MODIFY, &nid);
-        }
-        if (primary_icon_) DestroyIcon(primary_icon_);
-        primary_icon_ = new_primary;
-    }
-
-    // 2. Independent pinned device numeric tray icons
+    // 1. Separate individually pinned devices from devices shown in the primary ring icon
     std::vector<PrDevice> pinned;
     for (const auto& d : all) {
         if (d.pinned_to_taskbar && DeviceIsPresent(d)) pinned.push_back(d);
     }
+
+    std::vector<PrDevice> unpinned_tray;
+    for (const auto& d : tray) {
+        if (!d.pinned_to_taskbar) unpinned_tray.push_back(d);
+    }
+
+    // Show the primary ring icon unless every visible device is already represented by a pinned icon.
+    const bool show_primary = pinned.empty() || !unpinned_tray.empty();
+    if (show_primary) {
+        HICON new_primary = RenderAggregatedTrayIcon(unpinned_tray, prefs, has_error, light_tb, icon_sz);
+        if (new_primary) {
+            NOTIFYICONDATAW nid{};
+            nid.cbSize = sizeof(nid);
+            nid.hWnd = hwnd_;
+            nid.uID = kPrimaryIconUid;
+            nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+            nid.uCallbackMessage = kWmTrayIcon;
+            nid.hIcon = new_primary;
+            nid.szTip[0] = L'\0';
+            if (!primary_added_) {
+                if (Shell_NotifyIconW(NIM_ADD, &nid)) primary_added_ = true;
+            } else {
+                Shell_NotifyIconW(NIM_MODIFY, &nid);
+            }
+            if (primary_icon_) DestroyIcon(primary_icon_);
+            primary_icon_ = new_primary;
+        }
+    } else if (primary_added_) {
+        NOTIFYICONDATAW nid{};
+        nid.cbSize = sizeof(nid);
+        nid.hWnd = hwnd_;
+        nid.uID = kPrimaryIconUid;
+        Shell_NotifyIconW(NIM_DELETE, &nid);
+        primary_added_ = false;
+        if (primary_icon_) { DestroyIcon(primary_icon_); primary_icon_ = nullptr; }
+    }
+
+    // 2. Independent pinned device numeric tray icons
 
     for (auto it = pinned_slots_.begin(); it != pinned_slots_.end();) {
         bool keep = std::any_of(pinned.begin(), pinned.end(),
@@ -340,11 +358,15 @@ void TrayHost::RefreshIcons() {
 }
 
 void TrayHost::SendNotification(const wchar_t* title, const wchar_t* body) {
-    if (!hwnd_ || !primary_added_) return;
+    if (!hwnd_) return;
+    UINT target_uid = 0;
+    if (primary_added_) target_uid = kPrimaryIconUid;
+    else if (!pinned_slots_.empty()) target_uid = pinned_slots_.front().uid;
+    else return;
     NOTIFYICONDATAW nid{};
     nid.cbSize = sizeof(nid);
     nid.hWnd = hwnd_;
-    nid.uID = kPrimaryIconUid;
+    nid.uID = target_uid;
     nid.uFlags = NIF_INFO;
     nid.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND;
     std::wcsncpy(nid.szInfoTitle, title ? title : L"", 63);
@@ -402,13 +424,13 @@ void TrayHost::ShowTrayContextMenu(POINT pt) {
     for (const auto& d : all) {
         if (!DeviceIsPresent(d) || shown >= 5) continue;
         std::string dev_id = d.id;
-        bool pinned = d.pinned_to_taskbar;
+        bool visible_in_tray = !d.hidden_from_tray;
         int val = EffectiveDisplayBattery(d, prefs.prefer_vendor_display);
         wchar_t bdg[16] = L"--";
         if (val >= 0) std::swprintf(bdg, 16, L"%d%%", val);
-        items.push_back({i18n::Utf8ToWide(d.alias[0] ? d.alias : d.name), bdg, false, pinned, true,
-                         [this, dev_id, pinned]() {
-                             pr_core_set_device_pinned(core_, dev_id.c_str(), !pinned);
+        items.push_back({i18n::Utf8ToWide(d.alias[0] ? d.alias : d.name), bdg, false, visible_in_tray, true,
+                         [this, dev_id, visible_in_tray]() {
+                             pr_core_set_device_hidden(core_, dev_id.c_str(), visible_in_tray);
                              RefreshIcons();
                          }});
         ++shown;
@@ -527,7 +549,7 @@ LRESULT CALLBACK TrayHost::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 GetCursorPos(&pt);
                 if (self->ipc_) {
                     if (!pinned_dev_id.empty()) {
-                        self->ipc_->ShowOrToggleUi("device", pinned_dev_id, pt, false);
+                        self->ipc_->ShowOrToggleUi("device", pinned_dev_id, pt, true);
                     } else {
                         self->ipc_->ShowOrToggleUi("devices", "", pt, true);
                     }

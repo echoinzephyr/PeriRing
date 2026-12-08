@@ -144,7 +144,7 @@ internal sealed partial class FlyoutWindow
         mainButton.Click += (_, _) => Navigate(DevicePagePrefix + d.Id);
         container.Children.Add(mainButton);
 
-        bool isPinned = controller.IsIpcMode ? d.PinnedToTaskbar : !controller.Preferences.HiddenDevices.Contains(d.Id);
+        bool isPinned = !controller.Preferences.HiddenDevices.Contains(d.Id);
         var pinIcon = new FontIcon { Glyph = "\uE718", FontSize = 13 };
         var toggle = new Button
         {
@@ -158,17 +158,16 @@ internal sealed partial class FlyoutWindow
             VerticalAlignment = VerticalAlignment.Center
         };
         StylePinButton(toggle, pinIcon, isPinned);
-        string pinOnTip = controller.IsIpcMode ? "已独立固定到任务栏（点击取消）" : "托盘显示中";
-        string pinOffTip = controller.IsIpcMode ? "独立固定到任务栏（直显数字电量）" : "未在托盘显示";
+        string pinOnTip = "托盘显示中（点击隐藏）";
+        string pinOffTip = "未在托盘显示（点击显示）";
         ToolTipService.SetToolTip(toggle, isPinned ? pinOnTip : pinOffTip);
-        AutomationProperties.SetName(toggle, controller.IsIpcMode ? $"独立固定 {d.DisplayName} 到任务栏" : $"在托盘显示 {d.DisplayName}");
+        AutomationProperties.SetName(toggle, $"在托盘显示 {d.DisplayName}");
         toggle.Click += (_, _) =>
         {
             isPinned = !isPinned;
             StylePinButton(toggle, pinIcon, isPinned);
             ToolTipService.SetToolTip(toggle, isPinned ? pinOnTip : pinOffTip);
-            if (controller.IsIpcMode) controller.SetDevicePinned(d.Id, isPinned);
-            else controller.ToggleDevice(d.Id, isPinned);
+            controller.ToggleDevice(d.Id, isPinned);
         };
         Grid.SetColumn(toggle, 1);
         container.Children.Add(toggle);

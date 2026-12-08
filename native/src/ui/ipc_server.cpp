@@ -792,8 +792,8 @@ std::wstring IpcServer::FindUiExecutable() const {
         dir / L"BatteryDisplay.exe",
         dir / L"ui" / L"BatteryDisplay.exe",
         dir / L".." / L".." / L"dist-winui" / L"BatteryDisplay.exe",
-        dir / L".." / L".." / L"bin" / L"x64" / L"Release" / L"net10.0-windows10.0.19041.0" / L"win-x64" / L"PeriRingUI.exe",
-        dir / L".." / L".." / L"bin" / L"x64" / L"Release" / L"net10.0-windows10.0.19041.0" / L"win-x64" / L"BatteryDisplay.exe"
+        dir / L".." / L".." / L"dist" / L"ui" / L"BatteryDisplay.exe",
+        dir / L".." / L".." / L"ui" / L"bin" / L"x64" / L"Release" / L"net10.0-windows10.0.19041.0" / L"win-x64" / L"BatteryDisplay.exe"
     };
     for (const auto& c : candidates) {
         std::error_code ec;

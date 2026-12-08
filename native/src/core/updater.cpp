@@ -276,11 +276,12 @@ std::optional<Release> parse_release(std::string_view response, const Version& c
     const auto release_page = result.page + "/tag/" + std::string(tag);
     if ((*data)["html_url"].string() == release_page) result.page = release_page;
     const auto prefix = std::string(repository) + "/releases/download/" + std::string(tag) + "/";
-    const auto file = "PeriRing-v" + result.version + "-portable-win-" + std::string(arch) + ".zip";
+    const auto file = "PeriRing-v" + result.version + "-win-" + std::string(arch) + ".zip";
+    const auto portable_file = "PeriRing-v" + result.version + "-portable-win-" + std::string(arch) + ".zip";
     const auto sha = "PeriRing-v" + result.version + "-SHA256.txt";
     for (const auto& item : (*data)["assets"].array()) {
         const auto name = item["name"].string();
-        if (name != file && name != sha && name != "PeriRing.exe") continue;
+        if (name != file && name != portable_file && name != sha && name != "PeriRing.exe") continue;
         const auto url = item["browser_download_url"].string();
         const auto size = item["size"].integer();
         if (size <= 0 || size > static_cast<int64_t>(download_limit) || url != prefix + std::string(name)) continue;
@@ -288,7 +289,7 @@ std::optional<Release> parse_release(std::string_view response, const Version& c
         ReleaseAsset asset{std::string(name), std::string(url), hash.starts_with("sha256:") ? digest(hash.substr(7)) : "",
                            static_cast<size_t>(size)};
         if (name == sha) result.checksums = std::move(asset);
-        else if (name == file || result.asset.name.empty()) result.asset = std::move(asset);
+        else if (name == file || (name == portable_file && result.asset.name != file) || result.asset.name.empty()) result.asset = std::move(asset);
     }
     return result;
 }

@@ -80,51 +80,22 @@ internal sealed partial class FlyoutWindow
 
     private void BuildSupport()
     {
-        if (controller.IsIpcMode)
+        if (controller.CatalogStats is { } stats)
         {
-            if (controller.CatalogStats is { } stats)
+            body.Children.Add(new InfoBar
             {
-                body.Children.Add(new InfoBar
-                {
-                    IsOpen = true,
-                    IsClosable = false,
-                    Severity = InfoBarSeverity.Informational,
-                    Message = $"已内置 {stats.BrandCount}+ 品牌 / {stats.DeviceEntryCount} 条规则 / {stats.OemPlatformCount} 大公模平台（支持 custom-devices.json 零编译扩展）。"
-                });
-            }
-            foreach (var state in controller.Providers)
-            {
-                string detail = !string.IsNullOrWhiteSpace(state.Warning)
-                    ? state.Warning
-                    : $"{state.Verification} / 识别到 {state.DeviceCount} 个设备";
-                body.Children.Add(SupportCard(state.Name, state.Coverage, detail));
-            }
-            return;
+                IsOpen = true,
+                IsClosable = false,
+                Severity = InfoBarSeverity.Informational,
+                Message = $"已内置 {stats.BrandCount}+ 品牌 / {stats.DeviceEntryCount} 条规则 / {stats.OemPlatformCount} 大公模平台（支持 custom-devices.json 零编译扩展）。"
+            });
         }
-        if (DebugService.Enabled)
+        foreach (var state in controller.Providers)
         {
-            var unknown = DebugService.Inventory.Where(d => d.Adapters.Length == 0).ToArray();
-            body.Children.Add(SectionLabel($"待适配接口 ({unknown.Length})"));
-            foreach (var d in unknown)
-                body.Children.Add(SupportCard(d.Name, $"VID {d.Vendor} / PID {d.Product} / Usage {d.UsagePage:X4}/{d.Usage:X4}",
-                    "未匹配私有协议；可导出诊断包用于适配分析"));
+            string detail = !string.IsNullOrWhiteSpace(state.Warning)
+                ? state.Warning
+                : $"{state.Verification} / 识别到 {state.DeviceCount} 个设备";
+            body.Children.Add(SupportCard(state.Name, state.Coverage, detail));
         }
-        body.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational,
-            Message = "迈从 AX5 V2、A7 Ultra(RE) 已实测；V9 Turbo+、VK75、G87 键盘与 ATK Nordic（373B:1216）的 2.4G 电量已由用户验证。" });
-        foreach (var provider in BatteryService.Providers.Where(p => p is not UsbProvider))
-        {
-            var state = controller.Providers.FirstOrDefault(p => p.Name == provider.Name);
-            body.Children.Add(SupportCard(provider.Name, provider.Coverage, state?.Warning ?? (state is null ? "尚未读取" : $"识别到 {state.DeviceCount} 个设备")));
-        }
-        foreach (var adapter in UsbProvider.Adapters)
-            body.Children.Add(SupportCard(adapter.Name, adapter.Models, adapter switch
-            {
-                MchoseAdapter => "AX5 V2、A7 Ultra(RE) 已实测",
-                MchoseKeyboardAdapter => "G87 2.4G 电量已由用户实测；其他型号待验证",
-                MchoseHeadsetAdapter => "V9 Turbo+ 2.4G 电量已由用户实测",
-                SonixKeyboardAdapter => "VK75 2.4G 电量已由用户实测；其他型号待验证",
-                AtkNordicAdapter => "373B:1216 接收器 2.4G 电量已由用户实测",
-                _ => "已接入 / 硬件待实测"
-            }));
     }
 }

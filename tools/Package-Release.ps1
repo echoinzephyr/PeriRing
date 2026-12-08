@@ -1,7 +1,7 @@
 ﻿param([string]$Version)
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$projectXml = [xml](Get-Content -LiteralPath (Join-Path $projectRoot 'BatteryDisplay.csproj') -Raw -Encoding UTF8)
+$projectXml = [xml](Get-Content -LiteralPath (Join-Path $projectRoot 'ui\BatteryDisplay.csproj') -Raw -Encoding UTF8)
 if (!$Version) { $Version = $projectXml.Project.PropertyGroup.Version }
 if ($projectXml.Project.PropertyGroup.Version -ne $Version) { throw '打包版本与项目版本不一致。' }
 $stage = Join-Path $projectRoot ('.dotnet\package-' + [guid]::NewGuid().ToString('N'))
@@ -10,8 +10,8 @@ New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
 try {
     & (Join-Path $projectRoot 'build.ps1') -PublishDirectory $stage
     $required = @('PeriRing.exe', 'README.md', 'SUPPORTED-DEVICES.md', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'CHANGELOG.md',
-        'ui\BatteryDisplay.exe', 'ui\BatteryDisplay.dll', 'ui\BatteryDisplay.deps.json', 'ui\BatteryDisplay.runtimeconfig.json',
-        'ui\resources.pri', 'ui\App.xbf', 'ui\periring.ico', 'ui\periring-64.png')
+        'BatteryDisplay.exe', 'BatteryDisplay.dll', 'BatteryDisplay.deps.json', 'BatteryDisplay.runtimeconfig.json',
+        'resources.pri', 'App.xbf', 'periring.ico', 'periring-64.png')
     foreach ($name in $required) {
         if (!(Test-Path -LiteralPath (Join-Path $stage $name))) { throw "发布文件缺失：$name" }
     }
@@ -37,7 +37,7 @@ try {
         $allFiles = Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName
         foreach ($file in $allFiles) {
             $rel = $file.FullName.Substring($stagePrefix.Length).Replace('\', '/')
-            $isAppFile = ($rel -match '^(PeriRing\.exe$|LICENSE$|[^/]+\.md$|ui/(BatteryDisplay\.|resources\.pri$|App\.xbf$|periring\.ico$|periring-64\.png$))')
+            $isAppFile = ($rel -match '^(PeriRing\.exe$|LICENSE$|[^/]+\.md$|BatteryDisplay\.|resources\.pri$|App\.xbf$|periring\.ico$|periring-64\.png$)')
             if ($isAppFile) {
                 [void]$appFileSet.Add($rel)
                 $dest = Join-Path $appStage ($rel.Replace('/', '\'))
